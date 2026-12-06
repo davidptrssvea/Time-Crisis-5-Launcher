@@ -4,13 +4,13 @@ The launcher and compatibility module run the existing 64-bit Windows version of
 
 ## Installation
 
-1. Download and run [Time-Crisis-5-Launcher-Setup.exe](https://github.com/davidptrssvea/Time-Crisis-5-recomp/releases/latest/download/Time-Crisis-5-Launcher-Setup.exe).
+1. Download and run [Time-Crisis-5-Launcher-Setup.exe](https://github.com/davidptrssvea/Time-Crisis-5-Launcher/releases/latest/download/Time-Crisis-5-Launcher-Setup.exe).
 2. Select your existing game folder containing `TC5` and `Data`, then click **Install**. Setup checks the game version and automatically downloads and prepares the input helper. This step requires an internet connection.
 3. Open **Play Time Crisis 5.exe** in the game folder. Setup backs up any launcher files it replaces in `Backups`.
 
-[v1.0.3](https://github.com/davidptrssvea/Time-Crisis-5-recomp/releases/tag/v1.0.3) fixes the “Access to the path is denied” launch error caused by read-only configuration files.
+[v1.0.3](https://github.com/davidptrssvea/Time-Crisis-5-Launcher/releases/tag/v1.0.3) fixes the “Access to the path is denied” launch error caused by read-only configuration files.
 
-Find release notes, source archives, and SHA-256 checksums on the [latest release page](https://github.com/davidptrssvea/Time-Crisis-5-recomp/releases/latest).
+Find release notes, source archives, and SHA-256 checksums on the [latest release page](https://github.com/davidptrssvea/Time-Crisis-5-Launcher/releases/latest).
 
 ## Features
 
@@ -156,4 +156,4 @@ Install Visual Studio Build Tools with **Desktop development with C++**. The bui
 .\Build.ps1 -Output ".\dist"
 ```
 
-Use `-InputHelper "C:\TC5-Input"` to reuse an existing development build of the input helper. The build produces the installer and its SHA-256 checksum. Published versions are available under [Releases](https://github.com/davidptrssvea/Time-Crisis-5-recomp/releases).
+Use `-InputHelper "C:\TC5-Input"` to reuse an existing development build of the input helper. The build produces the installer and its SHA-256 checksum. Published versions are available under [Releases](https://github.com/davidptrssvea/Time-Crisis-5-Launcher/releases).
