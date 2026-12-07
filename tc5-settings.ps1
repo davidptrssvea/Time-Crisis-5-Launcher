@@ -214,6 +214,7 @@ function Get-TC5Settings {
         Difficulty = 'Arcade'
         HardMode = $false
         FreePlay = $false
+        RecoilOutput = $false
         DirectStart = $false
         PauseKey = 'Escape'
         PauseButton = 'Menu'
@@ -775,6 +776,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
     $gate = Enter-TC5Session
     $game = $null
     $helper = $null
+    $recoil = $null
     $inputProcess = $null
     $profileFile = $null
     $gamepad = $false
@@ -884,6 +886,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         Write-TC5Log "Game window available after $([Math]::Round($elapsed.Elapsed.TotalSeconds, 1)) s."
 
         $gameWindow = $game.MainWindowHandle
+        if ($settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput @($game) }
         if ($gamepad) {
             $profile = [ordered]@{}
             foreach ($key in $settings.Gamepad.Keys) { $profile[$key] = $settings.Gamepad[$key] }
@@ -965,6 +968,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         if ($logReady) { Write-TC5Log $_.Exception.Message }
         throw
     } finally {
+        if ($recoil) { $recoil.Dispose() }
         if ($gamepad -and $game -and -not $game.HasExited) {
             [void]$game.CloseMainWindow()
             if (-not $game.WaitForExit(3500)) { $game.Kill(); $game.WaitForExit() }

@@ -27,6 +27,7 @@ Find release notes, source archives, and SHA-256 checksums on the [latest releas
 - Aim with the left stick, right stick, or both. By default, **RT** and **LT** both fire, while **LB** and **RB** operate the left and right pedals. Hold a pedal to step out of cover, then release it to take cover and reload.
 - Choose a 4K vector crosshair with adjustable style and size, the original game crosshair, or no crosshair. Press **F8** to toggle the vector crosshair.
 - Navigate the launcher, Settings, and the pause menu with a controller. The focused option is clearly highlighted.
+- Optional recoil output for compatible light gun software, with independent signals for both players in local co-op.
 
 ### Game modes, difficulty, and languages
 
@@ -98,6 +99,12 @@ Use **Key Bindings** to remap keys and mouse buttons. Hold either pedal to step 
 For a standard mouse, select **Windows mouse**. For a light gun that needs its own device profile, select **Raw input device**, open **Configure aim device**, and assign the device to P1. The launcher sets the player side in the Windows game engine. The game engine manages its own save files.
 
 **Mouse sensitivity** can be set between 50 and 200 percent per PC. At 100 percent, the crosshair follows the Windows pointer. Higher values move the crosshair faster near the center, while lower values give you finer control. You can still aim all the way to the edges of the screen.
+
+### Light gun recoil
+
+Enable **Recoil output (TCP)** under **Settings → Aim & Controls** and start the game. Connect your recoil software to `127.0.0.1:8000` using MAME-style TCP output. The game identifier is `tc5`. Map `P1_CtmRecoil` to your first gun and `P2_CtmRecoil` to your second gun for local co-op. Solo and LAN each use `P1_CtmRecoil` on their own PC. [Hook of the Reaper setup](https://hotr.6bolt.com/pmwiki.php/Tutorial/Tutorial)
+
+The launcher sends a short pulse when the game records a shot. The connected recoil software handles the gun hardware. If another output server is using port 8000, the game can still start and the launcher records the conflict in `Logs/latest-run.log`.
 
 ### Controller
 

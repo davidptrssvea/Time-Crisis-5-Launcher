@@ -53,7 +53,7 @@ try {
     Compile $csc @('/nologo','/target:winexe','/optimize+',"/out:$payload\TC5Crosshair.exe","$root\TC5Crosshair.cs","$root\Input\TC5CursorResponse.cs")
     Compile $csc @('/nologo','/target:winexe','/platform:x64','/optimize+',"/out:$payload\Input\TC5LocalInput.exe",
         '/main:TC5LocalCoop.Program','/reference:System.Web.Extensions.dll',"/reference:$dsCore","$root\Input\TC5LocalInput.cs",
-        "$root\Input\TC5Gamepad.cs","$root\Input\TC5CursorResponse.cs","$root\TC5Crosshair.cs")
+        "$root\Input\TC5Gamepad.cs","$root\Input\TC5CursorResponse.cs","$root\Input\TC5Recoil.cs","$root\TC5Crosshair.cs")
     '@start "" "%~dp0Play Time Crisis 5.exe" --settings' | Set-Content -LiteralPath (Join-Path $payload 'Settings.bat') -Encoding ascii
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem

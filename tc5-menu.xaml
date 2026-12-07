@@ -595,6 +595,10 @@
                                 </StackPanel>
                             </Border>
 
+                            <CheckBox x:Name="ChkRecoilOutput" Content="Recoil output (TCP)" Margin="0,6,0,0"/>
+                            <TextBlock Text="Connect your recoil app to 127.0.0.1:8000."
+                                       Foreground="#A1A1AA" TextWrapping="Wrap" Margin="0,2,0,6"/>
+
                             <Border Background="#1C1C22" BorderBrush="#2E2E38" BorderThickness="1"
                                     CornerRadius="4" Padding="12,10" Margin="0,4,0,0">
                                 <StackPanel>

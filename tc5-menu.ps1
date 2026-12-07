@@ -200,6 +200,7 @@ function Initialize-TC5SettingsView {
     $identifyButton = $settingsView.FindName('BtnIdentifyDevice')
     $chkHardMode = $settingsView.FindName('ChkHardMode')
     $chkFreePlay = $settingsView.FindName('ChkFreePlay')
+    $chkRecoilOutput = $settingsView.FindName('ChkRecoilOutput')
     $chkDirectStart = $settingsView.FindName('ChkDirectStart')
     $cmbDifficulty = $settingsView.FindName('CmbDifficulty')
     $cmbTextLanguage = $settingsView.FindName('CmbTextLanguage')
@@ -275,6 +276,7 @@ function Initialize-TC5SettingsView {
     $coopHostAddress.Text = $settings.CoopHostAddress
     $chkHardMode.IsChecked = $settings.HardMode
     $chkFreePlay.IsChecked = $settings.FreePlay
+    $chkRecoilOutput.IsChecked = $settings.RecoilOutput
     $chkDirectStart.IsChecked = $settings.DirectStart
     Set-ComboByTag $cmbDifficulty $settings.Difficulty
     Set-ComboByTag $cmbTextLanguage $settings.TextLanguage
@@ -660,6 +662,7 @@ function Initialize-TC5SettingsView {
             Difficulty       = Get-ComboTag $cmbDifficulty
             HardMode         = [bool]$chkHardMode.IsChecked
             FreePlay         = [bool]$chkFreePlay.IsChecked
+            RecoilOutput     = [bool]$chkRecoilOutput.IsChecked
             DirectStart      = [bool]$chkDirectStart.IsChecked
             PauseKey         = Get-ComboTag $pauseKeyChoice
             PauseButton      = Get-ComboTag $pauseButtonChoice

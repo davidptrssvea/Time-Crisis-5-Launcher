@@ -48,6 +48,17 @@ function Initialize-TC5LocalInput {
     [void][Reflection.Assembly]::LoadFrom((Join-Path $script:TC5Root 'Input\TC5LocalInput.exe'))
 }
 
+function Start-TC5RecoilOutput([Diagnostics.Process[]]$Games) {
+    try {
+        Initialize-TC5LocalInput
+        $output = [TC5LocalCoop.RecoilOutput]::new($Games)
+        Write-TC5Log 'Recoil output listening on 127.0.0.1:8000.'
+        return $output
+    } catch {
+        Write-TC5Log "Recoil output unavailable: $($_.Exception.GetBaseException().Message)"
+    }
+}
+
 function Assert-TC5LocalProfiles($Players, [switch]$ForLaunch) {
     $keyboard = @{}
     $selected = @{}
@@ -111,6 +122,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
     $restart = $false
     $games = [Collections.Generic.List[Diagnostics.Process]]::new()
     $router = $null
+    $recoil = $null
     $logReady = $false
     $profileFile = $null
     try {
@@ -169,6 +181,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             Write-TC5Log "Local co-op P$side started with PID $($game.Id)."
         }
 
+        if ($Settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput ($games.ToArray()) }
         $router = Start-TC5InputRouter $windows @($Settings.LocalPlayers.P1, $Settings.LocalPlayers.P2) $profileFile $routerError
 
         $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -204,6 +217,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
         throw
     } finally {
         try {
+            if ($recoil) { $recoil.Dispose() }
             foreach ($game in $games) {
                 if (-not $game.HasExited) { [void]$game.CloseMainWindow() }
             }
