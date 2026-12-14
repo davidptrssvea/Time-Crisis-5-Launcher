@@ -678,6 +678,40 @@
                             <CheckBox x:Name="ChkDirectStart" Content="Direct Start (cabinet)"/>
                             <TextBlock Text="Launch the game straight away. Use Settings.bat to reopen the launcher settings."
                                        Foreground="#A1A1AA" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                            <TextBlock Text="Audio" FontWeight="SemiBold" Foreground="#A1A1AA" Margin="0,6,0,4"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" FontWeight="SemiBold" TextAlignment="Right"
+                                                   Text="{Binding ElementName=AttractVolume, Path=Value, StringFormat={}{0:0}%}"/>
+                                        <TextBlock Text="Attract Mode"/>
+                                    </DockPanel>
+                                    <Border Style="{StaticResource ControlFocusFrame}" Tag="{Binding ElementName=AttractVolume}" Margin="0,4,0,2">
+                                        <Slider x:Name="AttractVolume" Minimum="0" Maximum="100" Value="100"
+                                                TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="5" LargeChange="10"
+                                                AutomationProperties.Name="Attract Mode volume"/>
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" FontWeight="SemiBold" TextAlignment="Right"
+                                                   Text="{Binding ElementName=GameVolume, Path=Value, StringFormat={}{0:0}%}"/>
+                                        <TextBlock Text="Gameplay"/>
+                                    </DockPanel>
+                                    <Border Style="{StaticResource ControlFocusFrame}" Tag="{Binding ElementName=GameVolume}" Margin="0,4,0,2">
+                                        <Slider x:Name="GameVolume" Minimum="0" Maximum="100" Value="100"
+                                                TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="5" LargeChange="10"
+                                                AutomationProperties.Name="Gameplay volume"/>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Text="Set Attract Mode to 0% for a silent demo. Changes apply on the next launch."
+                                       Foreground="#A1A1AA" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,14"/>
                             <TextBlock Text="Game mode" FontWeight="Normal"/>
                             <ComboBox x:Name="CmbGameMode" AutomationProperties.Name="Game mode">
                                 <ComboBoxItem Content="Solo" Tag="Solo"/>

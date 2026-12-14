@@ -203,6 +203,8 @@ function Initialize-TC5SettingsView {
     $deviceStatus = $settingsView.FindName('LocalDeviceStatus')
     $identifyButton = $settingsView.FindName('BtnIdentifyDevice')
     $chkHardMode = $settingsView.FindName('ChkHardMode')
+    $attractVolume = $settingsView.FindName('AttractVolume')
+    $gameVolume = $settingsView.FindName('GameVolume')
     $chkFreePlay = $settingsView.FindName('ChkFreePlay')
     $chkRecoilOutput = $settingsView.FindName('ChkRecoilOutput')
     $chkDirectStart = $settingsView.FindName('ChkDirectStart')
@@ -280,6 +282,8 @@ function Initialize-TC5SettingsView {
     Set-ComboByTag $cmbLocalLayout $settings.LocalLayout
     $coopHostAddress.Text = $settings.CoopHostAddress
     $chkHardMode.IsChecked = $settings.HardMode
+    $attractVolume.Value = $settings.AttractVolume
+    $gameVolume.Value = $settings.GameVolume
     $chkFreePlay.IsChecked = $settings.FreePlay
     $chkRecoilOutput.IsChecked = $settings.RecoilOutput
     $chkDirectStart.IsChecked = $settings.DirectStart
@@ -733,6 +737,8 @@ function Initialize-TC5SettingsView {
             LocalPlayers     = $localEditor.Players
             Difficulty       = Get-ComboTag $cmbDifficulty
             HardMode         = [bool]$chkHardMode.IsChecked
+            AttractVolume    = [int]$attractVolume.Value
+            GameVolume       = [int]$gameVolume.Value
             FreePlay         = [bool]$chkFreePlay.IsChecked
             RecoilOutput     = [bool]$chkRecoilOutput.IsChecked
             DirectStart      = [bool]$chkDirectStart.IsChecked

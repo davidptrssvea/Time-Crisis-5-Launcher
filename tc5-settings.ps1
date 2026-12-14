@@ -217,6 +217,8 @@ function Get-TC5Settings {
         LocalPlayers = [ordered]@{ P1 = Get-TC5LocalDefaults 'P1'; P2 = Get-TC5LocalDefaults 'P2' }
         Difficulty = 'Arcade'
         HardMode = $false
+        AttractVolume = 100
+        GameVolume = 100
         FreePlay = $false
         RecoilOutput = $false
         DirectStart = $false
@@ -264,6 +266,11 @@ function Get-TC5Settings {
             if ($value -cin $script:TC5PauseKeys.Keys) { $settings[$key] = $value }
         } elseif ($key -eq 'PauseButton') {
             if ($value -cin $script:TC5GamepadButtons.Keys) { $settings[$key] = $value }
+        } elseif ($key -in 'AttractVolume','GameVolume') {
+            $level = 0
+            if ([int]::TryParse([string]$value, [ref]$level) -and $level -ge 0 -and $level -le 100) {
+                $settings[$key] = $level
+            }
         } elseif ($key -eq 'MouseSensitivity') {
             $parsed = 0
             if ([int]::TryParse([string]$value, [ref]$parsed) -and $parsed -ge 50 -and $parsed -le 200) {
@@ -778,6 +785,11 @@ public static class TC5WindowActivation
 '@
 }
 
+function Set-TC5AudioEnvironment($Start, $Settings) {
+    $Start.EnvironmentVariables['TC5_ATTRACT_VOLUME'] = [string]$Settings.AttractVolume
+    $Start.EnvironmentVariables['TC5_GAME_VOLUME'] = [string]$Settings.GameVolume
+}
+
 function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
     if ($settings.GameMode -eq 'LocalCoop') {
         Start-TC5LocalGame $settings $LauncherWindow
@@ -847,6 +859,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         $start.EnvironmentVariables['TC5_MOUSE_COMPAT'] = if ($settings.AimMode -eq 'Cursor') { '1' } else { '0' }
         $start.EnvironmentVariables['TC5_GAMEPAD'] = if ($gamepad) { '1' } else { '0' }
         $start.EnvironmentVariables['TC5_PAUSE_KEY'] = [string]$script:TC5PauseKeys[$settings.PauseKey]
+        Set-TC5AudioEnvironment $start $settings
         $start.EnvironmentVariables['TC5_FREE_PLAY'] = if ($settings.FreePlay) { '1' } else { '0' }
         $start.EnvironmentVariables['TC5_SHOW_NORMAL'] = '1'
         $start.EnvironmentVariables['TC5_HARD_MODE'] = if ($settings.HardMode) { '1' } else { '0' }

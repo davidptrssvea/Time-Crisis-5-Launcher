@@ -36,6 +36,7 @@ Find release notes, source archives, and SHA-256 checksums on the [latest releas
 - **LAN co-op** lets two PCs play together as host and guest on the same local network.
 - **Free Play** lets you start and continue without credits. Either pedal can start the game from the title screen. **Direct Start (cabinet)** launches straight into the game using your saved settings. Run **Settings.bat** to reopen Settings.
 - Choose from five arcade difficulty levels from **Very Easy** to **Very Hard**, or use **Arcade default**. Settings shows how each level affects the chance of red shots and the speed of homing missiles. The **Ultimate** option works with any difficulty and lets yellow shots aimed at you cost a life while you are out of cover.
+- **Independent volume controls** for Attract Mode and gameplay. Mute the demo while keeping full sound in the stages.
 - Choose text and voice languages separately. Text is available in English, Indonesian, Italian, Korean, Portuguese, Russian, Spanish, and Thai. Voice audio is available in US English and Japanese.
 
 ### Pause menu
@@ -51,7 +52,7 @@ Press **Esc** on the keyboard or **Menu / Start** on a connected controller. Bot
 
 ### Playing the game
 
-Double-click **Play Time Crisis 5.exe**. On the home screen, choose **Play Arcade** to play with your saved settings. Open **Settings** in the launcher to change graphics, controls, game mode, and language. **Back** returns to the home screen. **Save** applies your changes and **Save & Play** saves them and starts the game. **Settings.bat** opens the launcher directly to Settings. The `--no-launcher` argument starts the game directly.
+Double-click **Play Time Crisis 5.exe**. On the home screen, choose **Play Arcade** to play with your saved settings. Open **Settings** in the launcher to change graphics, audio, controls, game mode, and language. **Back** returns to the home screen. **Save** applies your changes and **Save & Play** saves them and starts the game. **Settings.bat** opens the launcher directly to Settings. The `--no-launcher` argument starts the game directly.
 
 In borderless fullscreen, the game fills the screen when the game resolution matches your display resolution. For a smaller window, pick a lower resolution and turn off fullscreen. Display changes apply the next time you start the game. **Anti-Aliasing** offers Off, MSAA 2×, and MSAA 4×.
 
@@ -78,6 +79,8 @@ Some scripted attacks use their own rules for red shots.
 With **Ultimate** enabled, standard yellow shots aimed at you can cost a life while you are out of cover. Ultimate works with any difficulty level.
 
 ### Languages
+
+Under **Settings → Game & System → Audio**, set **Attract Mode** and **Gameplay** independently from 0% (mute) to 100% (original volume). Both default to 100%. Attract Mode covers the demo, title screen, and mode and stage selection. Gameplay takes over when a stage loads. For a silent cabinet between games, set Attract Mode to 0% and leave Gameplay at 100%. Both local co-op windows use the same settings. Changes take effect on the next launch and leave the Windows volume mixer untouched.
 
 Under **Game & System**, choose **Text language** and **Voice language** independently. Text options are English, Indonesian, Italian, Korean, Portuguese, Russian, Spanish, and Thai. Voice audio is available in US English and Japanese. Changes apply the next time you start the game.
 

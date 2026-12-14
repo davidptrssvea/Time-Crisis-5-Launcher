@@ -11,6 +11,7 @@
 #include <intrin.h>
 #include "TC5HardMode.h"
 #include "TC5LocalGame.h"
+#include "TC5Audio.h"
 
 #pragma comment(lib, "Ws2_32.lib")
 
@@ -205,8 +206,10 @@ namespace
         // The shipping game pumps Windows messages in the engine loop, outside
         // UGameEngine::Tick. Holding this tick also holds the arcade clocks and
         // Scaleform while the owned pause overlay and DWM remain responsive.
-        if (!gameTickPaused.load(std::memory_order_relaxed))
+        if (!gameTickPaused.load(std::memory_order_relaxed)) {
             originalGameTick(engine, deltaSeconds);
+            TC5Audio::UpdateMap();
+        }
     }
 
     void InstallGameTickPause(unsigned char* image, DWORD imageSize)
@@ -237,6 +240,7 @@ namespace
             VirtualFree(trampoline, 0, MEM_RELEASE);
             return;
         }
+        TC5Audio::Install(image, imageSize);
         originalGameTick = reinterpret_cast<GameTick>(trampoline);
         TC5HardMode::WriteJump(entry, reinterpret_cast<const void*>(&TickGame));
         std::memset(entry + jumpSize, 0x90, sizeof(prologue) - jumpSize);
