@@ -53,7 +53,12 @@ namespace TC5LocalCoop
                     for (int player = 0; player < cabinets.Count; player++)
                     {
                         CabinetShots cabinet = cabinets[player];
-                        if (cabinet.Update(now)) Broadcast(Signal(player, cabinet.Active));
+                        if (cabinet.Update(now)) Broadcast(Signal(player, "CtmRecoil", cabinet.Active ? 1 : 0));
+                        int ammo = cabinet.Ammo;
+                        bool reloading = cabinet.Reloading;
+                        cabinet.UpdateAmmo(now);
+                        if (cabinet.Ammo != ammo) Broadcast(Signal(player, "Ammo", cabinet.Ammo));
+                        if (cabinet.Reloading != reloading) Broadcast(Signal(player, "Reload", cabinet.Reloading ? 1 : 0));
                     }
                     Thread.Sleep(5);
                 }
@@ -61,9 +66,7 @@ namespace TC5LocalCoop
             catch (SocketException error) { Trace.TraceWarning("Time Crisis 5 recoil output: " + error.Message); }
             finally
             {
-                string end = Signal(0, false);
-                if (cabinets.Count == 2) end += Signal(1, false);
-                Broadcast(end + "mame_stop = 1\rmame_start = ___empty\r");
+                Broadcast(Snapshot(true) + "mame_stop = 1\rmame_start = ___empty\r");
                 foreach (TcpClient client in clients) client.Close();
                 listener.Stop();
                 foreach (CabinetShots cabinet in cabinets) cabinet.Dispose();
@@ -83,14 +86,26 @@ namespace TC5LocalCoop
             if (clients.Count >= MaxClients) { client.Close(); return; }
             client.NoDelay = true;
             client.SendTimeout = 20;
-            string start = "mame_stop = 1\rmame_start = tc5\r" + Signal(0, false);
-            if (cabinets.Count == 2) start += Signal(1, false);
+            string start = "mame_stop = 1\rmame_start = tc5\r" + Snapshot(false);
             if (Send(client, Encoding.ASCII.GetBytes(start))) clients.Add(client);
         }
 
-        private static string Signal(int player, bool active)
+        private string Snapshot(bool stoppingSession)
         {
-            return (player == 0 ? "P1_CtmRecoil = " : "P2_CtmRecoil = ") + (active ? "1\r" : "0\r");
+            // A new connection gets current ammo without replaying old pulses.
+            var snapshot = new StringBuilder();
+            for (int player = 0; player < cabinets.Count; player++)
+            {
+                snapshot.Append(Signal(player, "CtmRecoil", 0));
+                snapshot.Append(Signal(player, "Reload", 0));
+                snapshot.Append(Signal(player, "Ammo", stoppingSession ? 0 : cabinets[player].Ammo));
+            }
+            return snapshot.ToString();
+        }
+
+        private static string Signal(int player, string name, int value)
+        {
+            return (player == 0 ? "P1_" : "P2_") + name + " = " + value + "\r";
         }
 
         private void Broadcast(string message)
@@ -129,6 +144,9 @@ namespace TC5LocalCoop
             private const int WorldInfoGame = 0x5D4;
             private const int TotalResultManager = 0x5A8;
             private const int ShootingCount = 0x250;
+            private const int EngineRva = 0x185BE18;
+            private const int WeaponOffset = 0x118;
+            private const int AmmoOffset = 0x170;
 
             [DllImport("kernel32.dll", SetLastError = true)]
             private static extern IntPtr OpenProcess(uint access, bool inherit, int processId);
@@ -140,7 +158,14 @@ namespace TC5LocalCoop
 
             private readonly IntPtr process;
             private readonly IntPtr worldAddress;
-            private readonly byte[] buffer = new byte[8];
+            private readonly IntPtr engineAddress;
+            private readonly byte[] buffer = new byte[AmmoOffset - WeaponOffset + 4];
+            private IntPtr previousHud;
+            private int previousWeapon;
+            private bool spentAmmo;
+            private long reloadUntil;
+            public int Ammo { get; private set; }
+            public bool Reloading { get; private set; }
             private IntPtr previousManager;
             private int previousCount;
             private long nextEdge;
@@ -149,7 +174,9 @@ namespace TC5LocalCoop
 
             public CabinetShots(Process game)
             {
-                worldAddress = IntPtr.Add(game.MainModule.BaseAddress, WorldRva);
+                IntPtr image = game.MainModule.BaseAddress;
+                worldAddress = IntPtr.Add(image, WorldRva);
+                engineAddress = IntPtr.Add(image, EngineRva);
                 process = OpenProcess(0x10, false, game.Id); // PROCESS_VM_READ
                 if (process == IntPtr.Zero)
                     throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
@@ -166,6 +193,45 @@ namespace TC5LocalCoop
             {
                 return parent != IntPtr.Zero && Read(IntPtr.Add(parent, offset), 8)
                     ? new IntPtr(BitConverter.ToInt64(buffer, 0)) : IntPtr.Zero;
+            }
+
+            public void UpdateAmmo(long now)
+            {
+                // Read the local player's HUD fields together, including during training.
+                IntPtr engine = Pointer(engineAddress, 0);
+                IntPtr localPlayer = Pointer(Pointer(engine, 0x1C), 0x08);
+                IntPtr controller = Pointer(localPlayer, 0x70);
+                IntPtr hud = Pointer(controller, 0x1FC);
+                if (hud == IntPtr.Zero || !Read(IntPtr.Add(hud, WeaponOffset), (uint)buffer.Length))
+                {
+                    previousHud = IntPtr.Zero;
+                    Ammo = 0;
+                    Reloading = false;
+                    return;
+                }
+
+                int weapon = buffer[0];
+                int ammo = BitConverter.ToInt32(buffer, AmmoOffset - WeaponOffset);
+                if (ammo < 0 || ammo > 9999) ammo = 0;
+                if (hud != previousHud || weapon != previousWeapon)
+                {
+                    spentAmmo = false;
+                    reloadUntil = 0;
+                }
+                else if (ammo < Ammo)
+                {
+                    spentAmmo = true;
+                }
+                else if (spentAmmo && ammo > Ammo)
+                {
+                    // A refill after expenditure includes the transition from an empty magazine.
+                    reloadUntil = now + PulseTicks;
+                    spentAmmo = false;
+                }
+                Reloading = now < reloadUntil;
+                previousHud = hud;
+                previousWeapon = weapon;
+                Ammo = ammo;
             }
 
             public bool Update(long now)

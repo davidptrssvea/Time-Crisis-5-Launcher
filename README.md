@@ -27,7 +27,7 @@ Find release notes, source archives, and SHA-256 checksums on the [latest releas
 - Aim with the left stick, right stick, or both. By default, **RT** and **LT** both fire, while **LB** and **RB** operate the left and right pedals. Hold a pedal to step out of cover, then release it to take cover and reload.
 - Choose a 4K vector crosshair with adjustable style and size, the original game crosshair, or no crosshair. Press **F8** to toggle the vector crosshair.
 - Navigate the launcher, Settings, and the pause menu with a controller. The focused option is clearly highlighted.
-- Optional recoil output for compatible light gun software, with independent signals for both players in local co-op.
+- Optional TCP outputs for recoil, reload and ammo, with independent signals for each player in local co-op.
 
 ### Game modes, difficulty, and languages
 
@@ -100,11 +100,19 @@ For a standard mouse, select **Windows mouse**. For a light gun that needs its o
 
 **Mouse sensitivity** can be set between 50 and 200 percent per PC. At 100 percent, the crosshair follows the Windows pointer. Higher values move the crosshair faster near the center, while lower values give you finer control. You can still aim all the way to the edges of the screen.
 
-### Light gun recoil
+### Light gun recoil, reload and ammo
 
-Enable **Recoil output (TCP)** under **Settings → Aim & Controls** and start the game. Connect your recoil software to `127.0.0.1:8000` using MAME-style TCP output. The game identifier is `tc5`. Map `P1_CtmRecoil` to your first gun and `P2_CtmRecoil` to your second gun for local co-op. Solo and LAN each use `P1_CtmRecoil` on their own PC. [Hook of the Reaper setup](https://hotr.6bolt.com/pmwiki.php/Tutorial/Tutorial)
+Enable **Recoil, reload and ammo outputs (TCP)** under **Settings → Aim & Controls**, then start the game. Existing recoil settings carry over automatically. Connect Hook of the Reaper to `127.0.0.1:8000` using MAME-style TCP output with the game ID `tc5`. Use the Player 1 signals for solo or LAN on each PC. Local co-op provides both sets of signals.
 
-The launcher sends a short pulse when the game records a shot. The connected recoil software handles the gun hardware. If another output server is using port 8000, the game can still start and the launcher records the conflict in `Logs/latest-run.log`.
+| Hook of the Reaper command | Player 1 | Player 2 | When it updates |
+| --- | --- | --- | --- |
+| `Recoil` | `P1_CtmRecoil` | `P2_CtmRecoil` | The game records a shot. |
+| `Reload` | `P1_Reload` | `P2_Reload` | The ammo count rises after spending ammo with the same weapon. |
+| `Display_Ammo` | `P1_Ammo` | `P2_Ammo` | The client connects or the current ammo count changes. |
+
+The recoil and reload signals pulse for about 30 ms. The ammo signal carries the current count, including zero. To avoid duplicate feedback, use `Display_Ammo` for the counter when the separate recoil and reload signals are mapped. [Hook of the Reaper setup](https://hotr.6bolt.com/pmwiki.php/Tutorial/Tutorial) · [Command reference](https://hotr.6bolt.com/pmwiki.php/GameFiles/Commands)
+
+If another output server is using port 8000, the game can still start and the launcher records the conflict in `Logs/latest-run.log`.
 
 ### Controller
 
