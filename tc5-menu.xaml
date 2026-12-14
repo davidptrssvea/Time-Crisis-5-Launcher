@@ -533,8 +533,8 @@
                             <StackPanel x:Name="LocalAimPanel" Visibility="Collapsed">
                                 <TextBlock Text="Edit local controls for" FontWeight="Normal"/>
                                 <ComboBox x:Name="CmbLocalPlayer" AutomationProperties.Name="Edit local controls for">
-                                    <ComboBoxItem Content="Player 1 (left)" Tag="P1"/>
-                                    <ComboBoxItem Content="Player 2 (right)" Tag="P2"/>
+                                    <ComboBoxItem Content="Player 1" Tag="P1"/>
+                                    <ComboBoxItem Content="Player 2" Tag="P2"/>
                                 </ComboBox>
                                 <TextBlock Text="Aim device" FontWeight="Normal"/>
                                 <ComboBox x:Name="CmbLocalDevice" AutomationProperties.Name="Local aim device"/>
@@ -685,8 +685,24 @@
                                 <ComboBoxItem Content="LAN co-op &#x2014; Host (Player 1)" Tag="LanHost"/>
                                 <ComboBoxItem Content="LAN co-op &#x2014; Join (Player 2)" Tag="LanJoin"/>
                             </ComboBox>
-                            <TextBlock x:Name="LocalCoopHint" Text="Assign a different mouse or light gun and set each player's bindings in Mouse, Lightgun &amp; Controls. The two game windows open side by side."
-                                       Foreground="#A1A1AA" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,8" Visibility="Collapsed"/>
+                            <StackPanel x:Name="LocalLayoutPanel" Visibility="Collapsed" Margin="0,2,0,12">
+                                <TextBlock Text="Local co-op layout"/>
+                                <ComboBox x:Name="CmbLocalLayout" AutomationProperties.Name="Local co-op layout">
+                                    <ComboBoxItem Content="Side by side on the primary display" Tag="SideBySide"/>
+                                    <ComboBoxItem Content="Fullscreen on separate displays" Tag="SeparateDisplays"/>
+                                </ComboBox>
+                                <StackPanel x:Name="LocalDisplaysPanel" Visibility="Collapsed">
+                                    <TextBlock Text="Player 1 display"/>
+                                    <ComboBox x:Name="CmbDisplayP1" AutomationProperties.Name="Player 1 display"/>
+                                    <TextBlock Text="Player 2 display"/>
+                                    <ComboBox x:Name="CmbDisplayP2" AutomationProperties.Name="Player 2 display"/>
+                                    <Button x:Name="BtnRefreshDisplays" Content="Refresh displays" HorizontalAlignment="Left"
+                                            Background="#27272A" Foreground="#FFFFFF" Padding="12,0" Margin="0,0,0,5"/>
+                                    <TextBlock x:Name="DisplayStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                                </StackPanel>
+                                <TextBlock Text="Assign a different device to each player under Aim &amp; Controls."
+                                           Foreground="#A1A1AA" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            </StackPanel>
                             <StackPanel x:Name="CoopHostPanel" Visibility="Collapsed" Margin="0,0,0,10">
                                 <Label Target="{Binding ElementName=CoopHostAddress}" Content="Player 1 IPv4 address"
                                        Foreground="#ECECEC" FontWeight="Normal" Padding="0"/>

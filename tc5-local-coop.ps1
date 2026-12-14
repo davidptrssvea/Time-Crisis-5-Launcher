@@ -135,12 +135,22 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
         if ((Get-TC5FileSHA256 $script:TC5GamePath) -ne $script:TC5GameHash) { throw 'This game executable does not support local co-op.' }
         Initialize-TC5WindowActivation
         $launchForeground = [TC5WindowActivation]::GetForegroundWindow()
-        $layout = [TC5LocalCoop.Desktop]::GetCabinetBounds()
-        $width = $layout[0].Width
-        $height = $layout[0].Height
+        $separate = $Settings.LocalLayout -eq 'SeparateDisplays'
+        $profiles = @($Settings.LocalPlayers.P1, $Settings.LocalPlayers.P2)
+        if ($separate) {
+            $layout = [TC5LocalCoop.Desktop]::GetFullscreenBounds($Settings.LocalDisplayP1, $Settings.LocalDisplayP2)
+            # Monitor IDs are only passed to the input router for fullscreen sessions.
+            $profiles = foreach ($side in 1, 2) {
+                $profile = [ordered]@{ DisplayId = $Settings["LocalDisplayP$side"] }
+                $player = $Settings.LocalPlayers["P$side"]
+                foreach ($key in $player.Keys) { $profile[$key] = $player[$key] }
+                $profile
+            }
+        } else {
+            $layout = [TC5LocalCoop.Desktop]::GetCabinetBounds()
+        }
         $cabinetSettings = [ordered]@{}
         foreach ($key in $Settings.Keys) { $cabinetSettings[$key] = $Settings[$key] }
-        $cabinetSettings.Resolution = "${width}x${height}"
 
         $logDir = Split-Path -Parent $script:TC5LogPath
         [void][IO.Directory]::CreateDirectory($logDir)
@@ -153,6 +163,10 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
         $windows = @()
 
         foreach ($side in 1, 2) {
+            $bounds = $layout[$side - 1]
+            $width = $bounds.Width
+            $height = $bounds.Height
+            $cabinetSettings.Resolution = "${width}x${height}"
             $cabinet = Join-Path $localRoot "Player$side"
             New-TC5LocalCabinet $cabinet $cabinetSettings
             $working = Join-Path $cabinet 'TC5\Binaries\Win64'
@@ -167,7 +181,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             $start.EnvironmentVariables['TC5_LOCAL_COOP'] = '1'
             $start.EnvironmentVariables['TC5_PAUSE_KEY'] = [string]$script:TC5PauseKeys[$settings.PauseKey]
             $start.EnvironmentVariables['TC5_FREE_PLAY'] = if ($Settings.FreePlay) { '1' } else { '0' }
-            $start.EnvironmentVariables['TC5_BORDERLESS'] = '0'
+            $start.EnvironmentVariables['TC5_BORDERLESS'] = if ($separate) { '1' } else { '0' }
             $start.EnvironmentVariables['TC5_MOUSE_COMPAT'] = '0'
             $start.EnvironmentVariables['TC5_HARD_MODE'] = if ($Settings.HardMode) { '1' } else { '0' }
             $start.EnvironmentVariables['TC5_ARCADE_DIFFICULTY'] = [string]([Array]::IndexOf($script:TC5Choices.Difficulty, $Settings.Difficulty) - 1)
@@ -178,11 +192,11 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             $games.Add($game)
             $window = Wait-TC5CabinetWindow $game
             $windows += $window
-            Write-TC5Log "Local co-op P$side started with PID $($game.Id)."
+            Write-TC5Log "Local co-op P$side started with PID $($game.Id). Window $bounds."
         }
 
         if ($Settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput ($games.ToArray()) }
-        $router = Start-TC5InputRouter $windows @($Settings.LocalPlayers.P1, $Settings.LocalPlayers.P2) $profileFile $routerError
+        $router = Start-TC5InputRouter $windows $profiles $profileFile $routerError
 
         $timer = [Diagnostics.Stopwatch]::StartNew()
         while (-not [TC5LocalCoop.Desktop]::CabinetsReady($windows[0], $windows[1])) {
@@ -196,7 +210,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             [void][TC5WindowActivation]::SetForegroundWindow($windows[0])
         }
         Close-TC5LauncherWindow $LauncherWindow
-        Write-TC5Log "Local co-op ready. Two ${width}x${height} cabinets."
+        Write-TC5Log "Local co-op ready. Layout $($Settings.LocalLayout)."
         $pauseState = New-TC5PauseState $Settings $games.ToArray() $windows
         while (-not ($games[0].HasExited -or $games[1].HasExited)) {
             $action = Invoke-TC5PausePoll $pauseState

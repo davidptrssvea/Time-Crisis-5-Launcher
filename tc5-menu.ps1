@@ -188,6 +188,10 @@ function Initialize-TC5SettingsView {
     $cmbCrosshairSize = $settingsView.FindName('CmbCrosshairSize')
     $cmbPlayerSide = $settingsView.FindName('CmbPlayerSide')
     $cmbGameMode = $settingsView.FindName('CmbGameMode')
+    $cmbLocalLayout = $settingsView.FindName('CmbLocalLayout')
+    $displayP1 = $settingsView.FindName('CmbDisplayP1')
+    $displayP2 = $settingsView.FindName('CmbDisplayP2')
+    $displayStatus = $settingsView.FindName('DisplayStatus')
     $coopHostPanel = $settingsView.FindName('CoopHostPanel')
     $coopHostAddress = $settingsView.FindName('CoopHostAddress')
     $playerSidePanel = $settingsView.FindName('PlayerSidePanel')
@@ -273,6 +277,7 @@ function Initialize-TC5SettingsView {
     Set-ComboByTag $cmbCrosshairSize $settings.CrosshairSize
     Set-ComboByTag $cmbPlayerSide "$($settings.PlayerSide)"
     Set-ComboByTag $cmbGameMode $settings.GameMode
+    Set-ComboByTag $cmbLocalLayout $settings.LocalLayout
     $coopHostAddress.Text = $settings.CoopHostAddress
     $chkHardMode.IsChecked = $settings.HardMode
     $chkFreePlay.IsChecked = $settings.FreePlay
@@ -633,8 +638,72 @@ function Initialize-TC5SettingsView {
     })
     Update-BindingButtons
 
+    function Update-DisplayStatus {
+        $first = Get-ComboTag $displayP1
+        $second = Get-ComboTag $displayP2
+        $displayStatus.Foreground = '#FFCE69'
+        if ($displayList.Connected.Count -lt 2) {
+            $displayStatus.Text = 'Connect two displays and choose Extend in Windows (Win + P), then refresh displays.'
+        } elseif ($first -notin $displayList.Connected -or $second -notin $displayList.Connected) {
+            $displayStatus.Text = 'A saved display is unavailable. Choose a connected display for each player.'
+        } elseif ($first -eq $second) {
+            $displayStatus.Text = 'Choose a different display for each player.'
+        } else {
+            $displayStatus.Foreground = '#A1A1AA'
+            $displayStatus.Text = 'Each game fills its display at the current Windows resolution.'
+        }
+    }
+
+    function Refresh-LocalDisplays {
+        Initialize-TC5LocalInput
+        $displays = @([TC5LocalCoop.Desktop]::GetDisplays())
+        $displayList.Connected = @($displays | ForEach-Object Id)
+        foreach ($combo in $displayP1, $displayP2) {
+            $selected = Get-ComboTag $combo
+            if (-not $selected) {
+                $selected = if ($combo -eq $displayP1) { $settings.LocalDisplayP1 } else { $settings.LocalDisplayP2 }
+            }
+            $combo.Items.Clear()
+            foreach ($display in $displays) {
+                $item = [Windows.Controls.ComboBoxItem]::new()
+                $item.Content = $display.Label
+                $item.Tag = $display.Id
+                [void]$combo.Items.Add($item)
+            }
+            if ($selected -and $selected -notin $displayList.Connected) {
+                $item = [Windows.Controls.ComboBoxItem]::new()
+                $item.Content = 'Saved display (disconnected)'
+                $item.Tag = $selected
+                [void]$combo.Items.Add($item)
+            }
+            if ($selected) { Set-ComboByTag $combo $selected }
+            elseif ($combo -eq $displayP1) { $combo.SelectedIndex = 0 }
+            else {
+                $combo.SelectedItem = $combo.Items | Where-Object { $_.Tag -ne (Get-ComboTag $displayP1) } | Select-Object -First 1
+            }
+        }
+        Update-DisplayStatus
+    }
+
+    function Update-LocalLayout {
+        $separate = (Get-ComboTag $cmbLocalLayout) -eq 'SeparateDisplays'
+        $settingsView.FindName('LocalDisplaysPanel').Visibility = if ($separate) { 'Visible' } else { 'Collapsed' }
+        if ($separate) { Refresh-LocalDisplays }
+    }
+
+    $displayList = @{ Connected = @() }
+    $displayP1.Add_SelectionChanged({ Update-DisplayStatus })
+    $displayP2.Add_SelectionChanged({ Update-DisplayStatus })
+    $settingsView.FindName('BtnRefreshDisplays').Add_Click({ Refresh-LocalDisplays })
+    $cmbLocalLayout.Add_SelectionChanged({ Update-LocalLayout })
+    Update-LocalLayout
+
     function Collect-Settings {
         Store-LocalControls
+        if ((Get-ComboTag $cmbLocalLayout) -eq 'SeparateDisplays') {
+            $settings.LocalDisplayP1 = Get-ComboTag $displayP1
+            $settings.LocalDisplayP2 = Get-ComboTag $displayP2
+        }
         return [ordered]@{
             Resolution       = Get-ComboTag $cmbRes
             Fullscreen       = [bool]$chkFullscreen.IsChecked
@@ -657,6 +726,9 @@ function Initialize-TC5SettingsView {
             CrosshairSize    = Get-ComboTag $cmbCrosshairSize
             PlayerSide       = [int](Get-ComboTag $cmbPlayerSide)
             GameMode         = Get-ComboTag $cmbGameMode
+            LocalLayout      = Get-ComboTag $cmbLocalLayout
+            LocalDisplayP1   = $settings.LocalDisplayP1
+            LocalDisplayP2   = $settings.LocalDisplayP2
             CoopHostAddress  = $coopHostAddress.Text.Trim()
             LocalPlayers     = $localEditor.Players
             Difficulty       = Get-ComboTag $cmbDifficulty
@@ -689,10 +761,12 @@ function Initialize-TC5SettingsView {
         $localMode = $gameMode -eq 'LocalCoop'
         $cmbRes.IsEnabled = -not $localMode
         $chkFullscreen.IsEnabled = -not $localMode
-        $settingsView.FindName('FullscreenHint').Visibility = if ($localMode) { 'Collapsed' } else { 'Visible' }
+        $settingsView.FindName('FullscreenHint').Text = if ($localMode) {
+            'Choose the local co-op layout and displays under Game & System.'
+        } else { 'Fullscreen uses a borderless window with the vector crosshair.' }
         $settingsView.FindName('SoloAimPanel').Visibility = if ($localMode) { 'Collapsed' } else { 'Visible' }
         $settingsView.FindName('LocalAimPanel').Visibility = if ($localMode) { 'Visible' } else { 'Collapsed' }
-        $settingsView.FindName('LocalCoopHint').Visibility = if ($localMode) { 'Visible' } else { 'Collapsed' }
+        $settingsView.FindName('LocalLayoutPanel').Visibility = if ($localMode) { 'Visible' } else { 'Collapsed' }
         $btnAimDevice.IsEnabled = $rawDevice
         $btnAimDevice.Visibility = if ($rawDevice) { 'Visible' } else { 'Collapsed' }
         $mouseSensitivityPanel.Visibility = if ($aimMode -eq 'Cursor') { 'Visible' } else { 'Collapsed' }

@@ -133,6 +133,25 @@ namespace TC5LocalCoop
         public void Dispose() { DestroyHandle(); }
     }
 
+    public sealed class CabinetDisplay
+    {
+        public string Id { get; private set; }
+        public string Label { get; private set; }
+        public Rectangle Bounds { get; private set; }
+
+        internal CabinetDisplay(Screen screen)
+        {
+            // Use the monitor interface path so Windows can renumber the displays.
+            var device = new Native.DisplayDevice { Size = Marshal.SizeOf(typeof(Native.DisplayDevice)) };
+            Id = Native.EnumDisplayDevices(screen.DeviceName, 0, ref device, 1) && !String.IsNullOrEmpty(device.Id)
+                ? device.Id : screen.DeviceName;
+            Bounds = screen.Bounds;
+            string number = screen.DeviceName.Replace(@"\\.\DISPLAY", "");
+            Label = String.Format("Display {0}   {1} x {2}{3}", number, Bounds.Width, Bounds.Height,
+                screen.Primary ? "   (primary)" : "");
+        }
+    }
+
     public static class Desktop
     {
         public static bool CabinetsReady(IntPtr first, IntPtr second)
@@ -143,6 +162,36 @@ namespace TC5LocalCoop
         public static bool IsCabinetReady(IntPtr window)
         {
             return Native.GetProp(window, "TimeCrisis5.LocalCoop.Ready.v1") != IntPtr.Zero;
+        }
+
+        public static CabinetDisplay[] GetDisplays()
+        {
+            IntPtr previous = Native.SetThreadDpiAwarenessContext(new IntPtr(-4));
+            try
+            {
+                return Screen.AllScreens.OrderByDescending(screen => screen.Primary)
+                    .ThenBy(screen => screen.DeviceName).Select(screen => new CabinetDisplay(screen)).ToArray();
+            }
+            finally { if (previous != IntPtr.Zero) Native.SetThreadDpiAwarenessContext(previous); }
+        }
+
+        public static Rectangle[] GetFullscreenBounds(string first, string second)
+        {
+            var displays = GetDisplays();
+            if (displays.Length < 2)
+                throw new InvalidOperationException("Set Windows to Extend these displays, or select Side by side in Game & System.");
+            if (String.Equals(first, second, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Choose a different display for each player.");
+            var bounds = new Rectangle[2];
+            string[] ids = { first, second };
+            for (int index = 0; index < ids.Length; index++)
+            {
+                var display = displays.FirstOrDefault(item => String.Equals(item.Id, ids[index], StringComparison.OrdinalIgnoreCase));
+                if (display == null)
+                    throw new InvalidOperationException("Select a connected display for Player " + (index + 1) + " in Game & System.");
+                bounds[index] = display.Bounds;
+            }
+            return bounds;
         }
 
         public static Rectangle[] GetCabinetBounds()
@@ -181,6 +230,7 @@ namespace TC5LocalCoop
         public string DevicePath { get; set; }
         public int Sensitivity { get; set; }
         public bool AbsoluteToWindow { get; set; }
+        public string DisplayId { get; set; }
         public Dictionary<string, string> Bindings { get; set; }
         public Dictionary<string, string> GamepadBindings { get; set; }
         public string GamepadStick { get; set; }
@@ -200,6 +250,19 @@ namespace TC5LocalCoop
         [DllImport("user32.dll")] internal static extern bool IsIconic(IntPtr window);
         [DllImport("user32.dll")] internal static extern bool IsWindow(IntPtr window);
         [DllImport("user32.dll")] internal static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        internal static extern bool EnumDisplayDevices(string name, int index, ref DisplayDevice device, uint flags);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        internal struct DisplayDevice
+        {
+            internal int Size;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] internal string Name;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] internal string Description;
+            internal uint Flags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] internal string Id;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] internal string Key;
+        }
         [DllImport("user32.dll")] internal static extern int GetWindowLong(IntPtr window, int index);
         [DllImport("user32.dll")] internal static extern int SetWindowLong(IntPtr window, int index, int value);
         [DllImport("user32.dll", SetLastError = true)] internal static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
@@ -479,7 +542,12 @@ namespace TC5LocalCoop
         {
             uint message = Native.RegisterWindowMessage("TimeCrisis5.LocalCoop.Input.v1");
             if (message == 0) throw new Win32Exception(Marshal.GetLastWin32Error());
-            if (windows.Length == 2) layout = Desktop.GetCabinetBounds();
+            if (windows.Length == 2)
+            {
+                layout = profiles.Any(profile => !String.IsNullOrEmpty(profile.DisplayId))
+                    ? Desktop.GetFullscreenBounds(profiles[0].DisplayId, profiles[1].DisplayId)
+                    : Desktop.GetCabinetBounds();
+            }
             cabinets = profiles.Select((profile, index) => new Cabinet(windows[index], profile, message)).ToArray();
             RefreshDevices(true);
             CreateHandle(new CreateParams { Caption = "Time Crisis 5 Local Input", Parent = new IntPtr(-3) });
@@ -620,13 +688,19 @@ namespace TC5LocalCoop
             foreach (var cabinet in cabinets) cabinet.Key(key, Modifiers, down);
         }
 
+        private Rectangle SingleDisplayArea(Cabinet cabinet)
+        {
+            return String.IsNullOrEmpty(cabinet.Profile.DisplayId) ? primary : cabinet.Bounds;
+        }
+
         private void Mouse(Cabinet cabinet, IntPtr handle)
         {
             RawInputDataMouse packet;
             if (!Native.ReadMouse(handle, out packet)) return;
             RawMouse mouse = packet.data;
             bool relative = ((int)mouse.usFlags & 1) == 0;
-            Rectangle area = ((int)mouse.usFlags & 2) == 0 ? primary : desktop;
+            // Virtual-desktop packets already include the monitor offset.
+            Rectangle area = ((int)mouse.usFlags & 2) != 0 ? desktop : SingleDisplayArea(cabinet);
             cabinet.PointAt(mouse.lLastX, mouse.lLastY, area, relative);
             int buttons = (int)mouse.usButtonFlags;
             for (int index = 0; index < MouseKeys.Length; index++)
@@ -647,7 +721,7 @@ namespace TC5LocalCoop
             controller.ProcessRawInputData(handle);
             if (controller.Axis_X_Max > controller.Axis_X_Min && controller.Axis_Y_Max > controller.Axis_Y_Min)
                 cabinet.PointAt(HidAxis(controller.Computed_X, controller.Axis_X_Min, controller.Axis_X_Max),
-                    HidAxis(controller.Computed_Y, controller.Axis_Y_Min, controller.Axis_Y_Max), primary, false);
+                    HidAxis(controller.Computed_Y, controller.Axis_Y_Min, controller.Axis_Y_Max), SingleDisplayArea(cabinet), false);
             bool[] buttons = controller.Hid_Buttons;
             for (int index = 0; buttons != null && index < Math.Min(buttons.Length, MouseKeys.Length); index++)
                 cabinet.Key(MouseKeys[index], Modifiers, buttons[index]);

@@ -11,6 +11,7 @@ $script:TC5Choices = @{
     DetailLevel = @('Low', 'Medium', 'High', 'Ultra')
     AimMode = @('Cursor', 'RawDevice', 'Gamepad')
     GameMode = @('Solo', 'LocalCoop', 'LanHost', 'LanJoin')
+    LocalLayout = @('SideBySide', 'SeparateDisplays')
     CrosshairMode = @('Off', 'Native', 'HD4K')
     CrosshairStyle = @('TacticalRed', 'ArcadeCyan', 'NeonGreen', 'WhiteDot')
     CrosshairSize = @('Small', 'Medium', 'Large')
@@ -209,6 +210,9 @@ function Get-TC5Settings {
         CrosshairSize = 'Medium'
         PlayerSide = 1
         GameMode = 'Solo'
+        LocalLayout = 'SideBySide'
+        LocalDisplayP1 = ''
+        LocalDisplayP2 = ''
         CoopHostAddress = ''
         LocalPlayers = [ordered]@{ P1 = Get-TC5LocalDefaults 'P1'; P2 = Get-TC5LocalDefaults 'P2' }
         Difficulty = 'Arcade'
@@ -265,6 +269,8 @@ function Get-TC5Settings {
             if ([int]::TryParse([string]$value, [ref]$parsed) -and $parsed -ge 50 -and $parsed -le 200) {
                 $settings[$key] = $parsed
             }
+        } elseif ($key -in 'LocalDisplayP1','LocalDisplayP2') {
+            if ($value -is [string]) { $settings[$key] = $value }
         } elseif ($key -eq 'CoopHostAddress') {
             if ($value -is [string]) { $settings[$key] = Get-TC5CoopAddress $value }
         } elseif ($default -is [bool]) {
@@ -610,6 +616,10 @@ function Get-TC5FileSHA256([string]$Path) {
 
 function Save-TC5Settings($settings, [switch]$Deferred) {
     Assert-TC5PauseBindings $settings
+    if ($settings.GameMode -eq 'LocalCoop' -and $settings.LocalLayout -eq 'SeparateDisplays') {
+        Initialize-TC5LocalInput
+        [void][TC5LocalCoop.Desktop]::GetFullscreenBounds($settings.LocalDisplayP1, $settings.LocalDisplayP2)
+    }
     if ($Deferred) {
         if ($settings.GameMode -eq 'LocalCoop') { Assert-TC5LocalProfiles $settings.LocalPlayers }
         elseif ($settings.AimMode -eq 'Gamepad') { Assert-TC5GamepadProfile $settings.Gamepad }
