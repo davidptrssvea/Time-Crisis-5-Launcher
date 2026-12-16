@@ -288,6 +288,30 @@ namespace
     LRESULT CALLBACK StartupWindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
     {
         if (HandleWindowExit(window, message, wParam) || HandleGamePause(window, message, wParam, lParam)) return 0;
+        // The shipping bootstrap shows a framed 1920x1080 window before
+        // UE3 initializes its viewport. Size it before the very first paint.
+        // Leave the engine and the local co-op window manager in charge later.
+        static HWND prepared = nullptr;
+        if (message == WM_SHOWWINDOW && wParam && !lParam && prepared != window &&
+            Enabled(L"TC5_BORDERLESS") && !Enabled(L"TC5_LOCAL_COOP")) {
+            MONITORINFO monitor = {};
+            monitor.cbSize = sizeof(monitor);
+            const POINT origin = {};
+            if (GetMonitorInfoW(MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY), &monitor)) {
+                prepared = window;
+                const RECT& r = monitor.rcMonitor;
+                const LONG style = GetWindowLongW(window, GWL_STYLE);
+                SetWindowLongW(window, GWL_STYLE, style & ~WS_OVERLAPPEDWINDOW);
+                SetWindowPos(window, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_NOCOPYBITS);
+            }
+        }
+        if (message == WM_ERASEBKGND && prepared == window && wParam) {
+            RECT client = {};
+            GetClientRect(window, &client);
+            FillRect(reinterpret_cast<HDC>(wParam), &client, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+            return 1;
+        }
         if (message == WM_POWERBROADCAST && wParam <= 1) return BROADCAST_QUERY_DENY;
         return DefWindowProcW(window, message, wParam, lParam);
     }

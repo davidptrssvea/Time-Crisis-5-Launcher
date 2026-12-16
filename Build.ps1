@@ -42,7 +42,7 @@ try {
     @"
 @call "$vc" >nul
 @if errorlevel 1 exit /b 1
-@cl /nologo /LD /O2 /EHsc /std:c++17 /W4 TC5MouseCompat.cpp /link /DEF:TC5MouseCompat.def /OUT:d3d9.dll user32.lib
+@cl /nologo /LD /O2 /EHsc /std:c++17 /W4 TC5MouseCompat.cpp /link /DEF:TC5MouseCompat.def /OUT:d3d9.dll user32.lib gdi32.lib
 "@ | Set-Content -LiteralPath (Join-Path $native 'build.cmd') -Encoding ascii
     $build = Start-Process cmd.exe -WorkingDirectory $native -WindowStyle Hidden -ArgumentList @('/d','/c','build.cmd') -RedirectStandardOutput (Join-Path $native 'build.log') -RedirectStandardError (Join-Path $native 'build-error.log') -PassThru
     $build.WaitForExit()

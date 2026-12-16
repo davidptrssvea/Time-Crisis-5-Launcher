@@ -54,7 +54,7 @@ Press **Esc** on the keyboard or **Menu / Start** on a connected controller. Bot
 
 Double-click **Play Time Crisis 5.exe**. On the home screen, choose **Play Arcade** to play with your saved settings. Open **Settings** in the launcher to change graphics, audio, controls, game mode, and language. **Back** returns to the home screen. **Save** applies your changes and **Save & Play** saves them and starts the game. **Settings.bat** opens the launcher directly to Settings. The `--no-launcher` argument starts the game directly.
 
-In borderless fullscreen, the game fills the screen when the game resolution matches your display resolution. For a smaller window, pick a lower resolution and turn off fullscreen. Display changes apply the next time you start the game. **Anti-Aliasing** offers Off, MSAA 2×, and MSAA 4×.
+Borderless fullscreen uses the desktop resolution. Lower **3D Render Scale** to reduce GPU load. Turn off fullscreen to use your saved window resolution. Display changes apply the next time you start the game. **Anti-Aliasing** offers Off, MSAA 2×, and MSAA 4×.
 
 ### Cabinet setup
 

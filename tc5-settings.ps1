@@ -365,6 +365,18 @@ function Assert-TC5NotRunning {
     }
 }
 
+function Resolve-TC5DisplaySettings($Settings) {
+    if ($Settings.GameMode -eq 'LocalCoop' -or -not $Settings.Fullscreen) { return $Settings }
+    Initialize-TC5WindowActivation
+    $pixels = [TC5WindowActivation]::DesktopPixels()
+    # Use one physical size for UE3's settings and command line. Keep the
+    # user's windowed size intact for the settings dialog and the next launch.
+    $effective = [ordered]@{}
+    foreach ($key in $Settings.Keys) { $effective[$key] = $Settings[$key] }
+    $effective.Resolution = '{0}x{1}' -f $pixels[0], $pixels[1]
+    return $effective
+}
+
 function Update-IniSectionKeys {
     param(
         [string]$Content,
@@ -754,6 +766,22 @@ public static class TC5WindowActivation
         return bounds.Right > bounds.Left && bounds.Bottom > bounds.Top;
     }
 
+    // EnumDisplaySettings reports physical pixels even to DPI-virtualized callers.
+    [StructLayout(LayoutKind.Explicit, Size=220)]
+    private struct DisplayMode {
+        [FieldOffset(68)] public ushort Size;
+        [FieldOffset(172)] public uint Width;
+        [FieldOffset(176)] public uint Height;
+    }
+    [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", ExactSpelling=true)]
+    private static extern bool DisplaySettings(IntPtr device, int number, ref DisplayMode mode);
+    public static int[] DesktopPixels() {
+        var mode = new DisplayMode { Size=(ushort)Marshal.SizeOf(typeof(DisplayMode)) };
+        if (!DisplaySettings(IntPtr.Zero, -1, ref mode) || mode.Width == 0 || mode.Height == 0)
+            throw new InvalidOperationException("Could not read the desktop resolution. Try Windowed mode.");
+        return new int[] { (int)mode.Width, (int)mode.Height };
+    }
+
     public static int[] GameClientSize(IntPtr window) {
         Rect bounds;
         if (!GameClientOnScreen(window, out bounds)) return new int[] { 0, 0 };
@@ -847,8 +875,9 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
             foreach ($key in $settings.Keys) { $engineSettings[$key] = $settings[$key] }
             $engineSettings.Bindings = Get-TC5RoutedBindings
         }
+        $engineSettings = Resolve-TC5DisplaySettings $engineSettings
         Set-TC5EngineSettings $engineSettings
-        $width, $height = $settings.Resolution.Split('x')
+        $width, $height = $engineSettings.Resolution.Split('x')
         $displayArg = if ($windowMode -eq 'Fullscreen') { '-Fullscreen' } else { '-Windowed' }
         $start = [Diagnostics.ProcessStartInfo]::new($script:TC5GamePath)
         $voiceArg = '-VoiceLanguage="{0}"' -f $settings.VoiceLanguage

@@ -796,11 +796,13 @@ function Initialize-TC5SettingsView {
         $rawDevice = $aimMode -eq 'RawDevice'
         $gameMode = Get-ComboTag $cmbGameMode
         $localMode = $gameMode -eq 'LocalCoop'
-        $cmbRes.IsEnabled = -not $localMode
+        $cmbRes.IsEnabled = -not $localMode -and -not $chkFullscreen.IsChecked
         $chkFullscreen.IsEnabled = -not $localMode
         $settingsView.FindName('FullscreenHint').Text = if ($localMode) {
             'Choose the local co-op layout and displays under Game & System.'
-        } else { 'Fullscreen uses a borderless window with the vector crosshair.' }
+        } elseif ($chkFullscreen.IsChecked) {
+            'Fullscreen uses the desktop resolution. Adjust 3D Render Scale for performance.'
+        } else { 'Windowed mode uses the selected resolution.' }
         $settingsView.FindName('SoloAimPanel').Visibility = if ($localMode) { 'Collapsed' } else { 'Visible' }
         $settingsView.FindName('LocalAimPanel').Visibility = if ($localMode) { 'Visible' } else { 'Collapsed' }
         $settingsView.FindName('LocalLayoutPanel').Visibility = if ($localMode) { 'Visible' } else { 'Collapsed' }
@@ -816,6 +818,7 @@ function Initialize-TC5SettingsView {
         } elseif (-not $localMode -and $localEditor.Key) { Show-LocalPlayer '' }
         Update-GamepadPanel
     }
+    $chkFullscreen.Add_Click({ Update-ControlState })
     $cmbAimMode.Add_SelectionChanged({ Update-ControlState })
     $cmbCrosshairMode.Add_SelectionChanged({ Update-ControlState })
     $cmbGameMode.Add_SelectionChanged({

@@ -361,7 +361,7 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Resolution (Screen / Window):" FontWeight="Normal"/>
+                                    <TextBlock Text="Window resolution:" FontWeight="Normal"/>
                                     <ComboBox x:Name="CmbResolution">
                                         <ComboBoxItem Content="1920 x 1080 (1080p Full HD)" Tag="1920x1080"/>
                                         <ComboBoxItem Content="2560 x 1440 (1440p QHD)" Tag="2560x1440"/>
@@ -458,7 +458,7 @@
                                 <CheckBox x:Name="ChkDoF" Grid.Row="1" Grid.Column="0" Content="Depth of Field (Distance Blur)"/>
                                 <CheckBox x:Name="ChkMotionBlur" Grid.Row="1" Grid.Column="2" Content="Motion Blur (Off = Clearer Aim)"/>
                             </Grid>
-                            <TextBlock x:Name="FullscreenHint" Text="Fullscreen uses a borderless window with the vector crosshair."
+                            <TextBlock x:Name="FullscreenHint" Text="Fullscreen uses the desktop resolution."
                                        TextWrapping="Wrap" FontSize="11" Foreground="#A1A1AA" Margin="0,8,0,0"/>
                         </StackPanel>
                     </GroupBox>
