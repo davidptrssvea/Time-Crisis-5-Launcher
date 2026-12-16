@@ -689,7 +689,37 @@ function Initialize-TC5SettingsView {
         Update-DisplayStatus
     }
 
+    $backgroundStatus = $settingsView.FindName('BackgroundStatus')
+    $removeBackground = $settingsView.FindName('BtnRemoveBackground')
+    function Update-BackgroundStatus {
+        $path = $settings.LocalBackground
+        $removeBackground.IsEnabled = [bool]$path
+        $backgroundStatus.Text = if (-not $path) { 'Black (default)' }
+            elseif ($path -match '^[A-Za-z]:[\\/].+\.(png|jpe?g|bmp)$' -and [IO.File]::Exists($path)) { [IO.Path]::GetFileName($path) }
+            else { 'Image unavailable' }
+    }
+    $settingsView.FindName('BtnBackground').Add_Click({
+        $dialog = [Microsoft.Win32.OpenFileDialog]::new()
+        $dialog.Title = 'Choose a split-screen background'
+        $dialog.Filter = 'Images (*.png, *.jpg, *.jpeg, *.bmp)|*.png;*.jpg;*.jpeg;*.bmp'
+        if ($dialog.ShowDialog($window)) {
+            if ($dialog.FileName -notmatch '^[A-Za-z]:[\\/].+\.(png|jpe?g|bmp)$') {
+                $backgroundStatus.Text = 'Choose a local PNG, JPEG or BMP'
+                return
+            }
+            $settings.LocalBackground = $dialog.FileName
+            Update-BackgroundStatus
+        }
+    })
+    $removeBackground.Add_Click({
+        $settings.LocalBackground = ''
+        Update-BackgroundStatus
+    })
+    Update-BackgroundStatus
+
     function Update-LocalLayout {
+        $fit = (Get-ComboTag $cmbLocalLayout) -eq 'FullscreenFit'
+        $settingsView.FindName('LocalBackgroundPanel').Visibility = if ($fit) { 'Visible' } else { 'Collapsed' }
         $separate = (Get-ComboTag $cmbLocalLayout) -eq 'SeparateDisplays'
         $settingsView.FindName('LocalDisplaysPanel').Visibility = if ($separate) { 'Visible' } else { 'Collapsed' }
         if ($separate) { Refresh-LocalDisplays }
@@ -731,6 +761,7 @@ function Initialize-TC5SettingsView {
             PlayerSide       = [int](Get-ComboTag $cmbPlayerSide)
             GameMode         = Get-ComboTag $cmbGameMode
             LocalLayout      = Get-ComboTag $cmbLocalLayout
+            LocalBackground  = $settings.LocalBackground
             LocalDisplayP1   = $settings.LocalDisplayP1
             LocalDisplayP2   = $settings.LocalDisplayP2
             CoopHostAddress  = $coopHostAddress.Text.Trim()

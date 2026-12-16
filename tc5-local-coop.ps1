@@ -89,13 +89,19 @@ function Assert-TC5LocalProfiles($Players, [switch]$ForLaunch) {
     }
 }
 
-function Start-TC5InputRouter([IntPtr[]]$Windows, [object[]]$Profiles, [string]$ProfileFile, [string]$ErrorPath) {
+function Start-TC5InputRouter([IntPtr[]]$Windows, [object[]]$Profiles, [string]$ProfileFile, [string]$ErrorPath,
+                              [bool]$FullscreenFit = $false, [string]$Background = '') {
     $routerPath = Join-Path $script:TC5Root 'Input\TC5LocalInput.exe'
     Remove-TC5GeneratedFile $ErrorPath
     Write-TC5File $ProfileFile ([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $Profiles -Depth 4)))
     $start = [Diagnostics.ProcessStartInfo]::new($routerPath)
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
+    $start.EnvironmentVariables['TC5_SPLIT_FIT'] = if ($FullscreenFit) { '1' } else { '0' }
+    $start.EnvironmentVariables.Remove('TC5_SPLIT_BACKGROUND')
+    if ($FullscreenFit -and $Background -match '^[A-Za-z]:[\\/].+\.(png|jpe?g|bmp)$' -and [IO.File]::Exists($Background)) {
+        $start.EnvironmentVariables['TC5_SPLIT_BACKGROUND'] = $Background
+    }
     $start.WorkingDirectory = Split-Path -Parent $routerPath
     $second = if ($Windows.Count -eq 2) { $Windows[1].ToInt64() } else { 0 }
     $start.Arguments = '{0} {1} "{2}" "{3}"' -f $Windows[0].ToInt64(),$second,$ProfileFile,$ErrorPath
@@ -136,6 +142,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
         Initialize-TC5WindowActivation
         $launchForeground = [TC5WindowActivation]::GetForegroundWindow()
         $separate = $Settings.LocalLayout -eq 'SeparateDisplays'
+        $fit = $Settings.LocalLayout -eq 'FullscreenFit'
         $profiles = @($Settings.LocalPlayers.P1, $Settings.LocalPlayers.P2)
         if ($separate) {
             $layout = [TC5LocalCoop.Desktop]::GetFullscreenBounds($Settings.LocalDisplayP1, $Settings.LocalDisplayP2)
@@ -147,7 +154,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
                 $profile
             }
         } else {
-            $layout = [TC5LocalCoop.Desktop]::GetCabinetBounds()
+            $layout = [TC5LocalCoop.Desktop]::GetCabinetBounds($fit)
         }
         $cabinetSettings = [ordered]@{}
         foreach ($key in $Settings.Keys) { $cabinetSettings[$key] = $Settings[$key] }
@@ -197,7 +204,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
         }
 
         if ($Settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput ($games.ToArray()) }
-        $router = Start-TC5InputRouter $windows $profiles $profileFile $routerError
+        $router = Start-TC5InputRouter $windows $profiles $profileFile $routerError $fit $Settings.LocalBackground
 
         $timer = [Diagnostics.Stopwatch]::StartNew()
         while (-not [TC5LocalCoop.Desktop]::CabinetsReady($windows[0], $windows[1])) {
@@ -208,7 +215,12 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             Start-Sleep -Milliseconds 100
         }
         if ([TC5WindowActivation]::GetForegroundWindow() -eq $launchForeground) {
-            [void][TC5WindowActivation]::SetForegroundWindow($windows[0])
+            if ($fit) {
+                # Direct Start may have no visible launcher to transfer focus from.
+                [void][TC5WindowActivation]::RestorePauseGameFocus($windows[0])
+            } else {
+                [void][TC5WindowActivation]::SetForegroundWindow($windows[0])
+            }
         }
         Close-TC5LauncherWindow $LauncherWindow
         Write-TC5Log "Local co-op ready. Layout $($Settings.LocalLayout)."

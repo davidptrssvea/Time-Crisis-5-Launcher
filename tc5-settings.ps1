@@ -11,7 +11,7 @@ $script:TC5Choices = @{
     DetailLevel = @('Low', 'Medium', 'High', 'Ultra')
     AimMode = @('Cursor', 'RawDevice', 'Gamepad')
     GameMode = @('Solo', 'LocalCoop', 'LanHost', 'LanJoin')
-    LocalLayout = @('SideBySide', 'SeparateDisplays')
+    LocalLayout = @('SideBySide', 'FullscreenFit', 'SeparateDisplays')
     CrosshairMode = @('Off', 'Native', 'HD4K')
     CrosshairStyle = @('TacticalRed', 'ArcadeCyan', 'NeonGreen', 'WhiteDot')
     CrosshairSize = @('Small', 'Medium', 'Large')
@@ -211,6 +211,7 @@ function Get-TC5Settings {
         PlayerSide = 1
         GameMode = 'Solo'
         LocalLayout = 'SideBySide'
+        LocalBackground = ''
         LocalDisplayP1 = ''
         LocalDisplayP2 = ''
         CoopHostAddress = ''
@@ -276,7 +277,7 @@ function Get-TC5Settings {
             if ([int]::TryParse([string]$value, [ref]$parsed) -and $parsed -ge 50 -and $parsed -le 200) {
                 $settings[$key] = $parsed
             }
-        } elseif ($key -in 'LocalDisplayP1','LocalDisplayP2') {
+        } elseif ($key -in 'LocalDisplayP1','LocalDisplayP2','LocalBackground') {
             if ($value -is [string]) { $settings[$key] = $value }
         } elseif ($key -eq 'CoopHostAddress') {
             if ($value -is [string]) { $settings[$key] = Get-TC5CoopAddress $value }

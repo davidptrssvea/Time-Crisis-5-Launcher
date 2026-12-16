@@ -196,10 +196,15 @@ namespace TC5LocalCoop
 
         public static Rectangle[] GetCabinetBounds()
         {
+            return GetCabinetBounds(false);
+        }
+
+        public static Rectangle[] GetCabinetBounds(bool fullscreenFit)
+        {
             IntPtr previous = Native.SetThreadDpiAwarenessContext(new IntPtr(-4));
             try
             {
-                Rectangle workArea = Screen.PrimaryScreen.WorkingArea;
+                Rectangle workArea = fullscreenFit ? Screen.PrimaryScreen.Bounds : Screen.PrimaryScreen.WorkingArea;
                 int width = Math.Min(1920, Math.Min(workArea.Width / 2, workArea.Height * 16 / 9));
                 width -= width % 16;
                 if (width < 640) throw new InvalidOperationException("Local co-op needs a desktop at least 1280 pixels wide.");
@@ -222,6 +227,105 @@ namespace TC5LocalCoop
                     throw new Win32Exception(Marshal.GetLastWin32Error());
             }
             finally { if (previous != IntPtr.Zero) Native.SetThreadDpiAwarenessContext(previous); }
+        }
+    }
+
+    // One non-activating backdrop in the input process. Keep both game windows
+    // outside its region so a focus change can never obscure either player.
+    internal sealed class CabinetBackground : Form
+    {
+        private readonly Bitmap artwork;
+
+        internal CabinetBackground(Rectangle screen, Rectangle[] views, string path)
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            AutoScaleMode = AutoScaleMode.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            BackColor = Color.Black;
+            Bounds = screen;
+            var bars = new Region(ClientRectangle);
+            foreach (Rectangle view in views)
+            {
+                Rectangle hole = view;
+                hole.Offset(-screen.X, -screen.Y);
+                bars.Exclude(hole);
+            }
+            Region = bars;
+            artwork = LoadArtwork(path, screen.Size);
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.ExStyle |= 0x08000080; // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+                return cp;
+            }
+        }
+
+        private static Bitmap LoadArtwork(string path, Size size)
+        {
+            if (String.IsNullOrEmpty(path) || path.Length < 4 || path[1] != ':' ||
+                (path[2] != '\\' && path[2] != '/')) return null;
+            Bitmap result = null;
+            try
+            {
+                using (var file = File.OpenRead(path))
+                {
+                    if (file.Length > 64L * 1024 * 1024) return null;
+                    using (var image = Image.FromStream(file, false, false))
+                    {
+                        var format = image.RawFormat.Guid;
+                        if (format != System.Drawing.Imaging.ImageFormat.Png.Guid &&
+                            format != System.Drawing.Imaging.ImageFormat.Jpeg.Guid &&
+                            format != System.Drawing.Imaging.ImageFormat.Bmp.Guid) return null;
+                        if (image.Width > 16384 || image.Height > 16384 ||
+                            (long)image.Width * image.Height > 67108864) return null;
+                        // Crop the source centrally to cover the monitor. Decode and
+                        // scale only once, then release the original file immediately.
+                        double scale = Math.Max((double)size.Width / image.Width, (double)size.Height / image.Height);
+                        float width = (float)(size.Width / scale), height = (float)(size.Height / scale);
+                        result = new Bitmap(size.Width, size.Height);
+                        using (var g = Graphics.FromImage(result))
+                        {
+                            g.Clear(Color.Black);
+                            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                            using (var attributes = new System.Drawing.Imaging.ImageAttributes())
+                            {
+                                attributes.SetWrapMode(System.Drawing.Drawing2D.WrapMode.TileFlipXY);
+                                g.DrawImage(image, new Rectangle(Point.Empty, size),
+                                    (image.Width - width) / 2, (image.Height - height) / 2,
+                                    width, height, GraphicsUnit.Pixel, attributes);
+                            }
+                        }
+                    }
+                }
+                return result;
+            }
+            catch (Exception ex)
+            {
+                // Invalid image data can also raise OutOfMemoryException in GDI+.
+                if (result != null) result.Dispose();
+                if (!(ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException ||
+                      ex is OutOfMemoryException || ex is ExternalException || ex is NotSupportedException)) throw;
+                return null;
+            }
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            if (artwork == null) base.OnPaintBackground(e);
+            else e.Graphics.DrawImageUnscaled(artwork, 0, 0);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && artwork != null) artwork.Dispose();
+            base.Dispose(disposing);
         }
     }
 
@@ -535,6 +639,7 @@ namespace TC5LocalCoop
         private int lastAttach;
         private long lastPoll;
         private readonly Rectangle[] layout;
+        private readonly CabinetBackground background;
         private readonly TC5Crosshair.Program.CrosshairForm[] sights;
         private Rectangle desktop, primary;
 
@@ -544,9 +649,14 @@ namespace TC5LocalCoop
             if (message == 0) throw new Win32Exception(Marshal.GetLastWin32Error());
             if (windows.Length == 2)
             {
-                layout = profiles.Any(profile => !String.IsNullOrEmpty(profile.DisplayId))
+                bool separate = profiles.Any(profile => !String.IsNullOrEmpty(profile.DisplayId));
+                bool fit = !separate && Environment.GetEnvironmentVariable("TC5_SPLIT_FIT") == "1";
+                layout = separate
                     ? Desktop.GetFullscreenBounds(profiles[0].DisplayId, profiles[1].DisplayId)
-                    : Desktop.GetCabinetBounds();
+                    : Desktop.GetCabinetBounds(fit);
+                if (fit)
+                    background = new CabinetBackground(Screen.PrimaryScreen.Bounds, layout,
+                        Environment.GetEnvironmentVariable("TC5_SPLIT_BACKGROUND"));
             }
             cabinets = profiles.Select((profile, index) => new Cabinet(windows[index], profile, message)).ToArray();
             RefreshDevices(true);
@@ -582,6 +692,7 @@ namespace TC5LocalCoop
         {
             // Raise the pair together during play, then return both windows to
             // the normal desktop stack as soon as the player switches apps.
+            if (background != null) background.Visible = active;
             var order = new IntPtr(active ? -1 : -2);
             foreach (var cabinet in cabinets)
                 if (Native.IsWindow(cabinet.Window)) Native.SetWindowPos(cabinet.Window, order, 0, 0, 0, 0, 0x4013);
@@ -755,6 +866,7 @@ namespace TC5LocalCoop
             foreach (var sight in sights) sight.Dispose();
             Unclip();
             if (routing && layout != null) SetCabinetOrder(false);
+            if (background != null) background.Dispose();
             DestroyHandle();
         }
     }

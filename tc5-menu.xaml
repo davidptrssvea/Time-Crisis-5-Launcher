@@ -723,8 +723,22 @@
                                 <TextBlock Text="Local co-op layout"/>
                                 <ComboBox x:Name="CmbLocalLayout" AutomationProperties.Name="Local co-op layout">
                                     <ComboBoxItem Content="Side by side on the primary display" Tag="SideBySide"/>
+                                    <ComboBoxItem Content="Fullscreen Split-Screen (Fit)" Tag="FullscreenFit"/>
                                     <ComboBoxItem Content="Fullscreen on separate displays" Tag="SeparateDisplays"/>
                                 </ComboBox>
+                                <StackPanel x:Name="LocalBackgroundPanel" Visibility="Collapsed" Margin="0,0,0,6">
+                                    <DockPanel>
+                                        <Button x:Name="BtnBackground" Content="Background..." DockPanel.Dock="Left"
+                                                Background="#27272A" Foreground="#FFFFFF" Padding="12,0" Margin="0,0,8,0"/>
+                                        <Button x:Name="BtnRemoveBackground" Content="Remove" DockPanel.Dock="Right"
+                                                AutomationProperties.Name="Remove background" Background="#27272A"
+                                                Foreground="#FFFFFF" Padding="10,0" Margin="8,0,0,0"/>
+                                        <TextBlock x:Name="BackgroundStatus" TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                                    </DockPanel>
+                                    <TextBlock Text="One image spans both views. Keep artwork near the top and bottom."
+                                               Foreground="#A1A1AA" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="11"/>
+                                </StackPanel>
                                 <StackPanel x:Name="LocalDisplaysPanel" Visibility="Collapsed">
                                     <TextBlock Text="Player 1 display"/>
                                     <ComboBox x:Name="CmbDisplayP1" AutomationProperties.Name="Player 1 display"/>

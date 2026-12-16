@@ -32,7 +32,7 @@ Find release notes, source archives, and SHA-256 checksums on the [latest releas
 ### Game modes, difficulty, and languages
 
 - Use **Solo Character** to play as Luke O’Neil or Marc Godart.
-- **Local co-op** runs both games on one PC, either side by side on one display or in borderless fullscreen on separate displays. Each player has their own mouse, light gun, or controller, with separate bindings, sensitivity, and a color-coded crosshair. Identify an input device by pressing one of its buttons. Light guns can use either full-screen or per-window calibration.
+- **Local co-op** runs both games on one PC, side by side, in **Fullscreen Split-Screen (Fit)** with optional cabinet artwork, or on separate displays. Each player has their own mouse, light gun, or controller, with separate bindings, sensitivity, and a color-coded crosshair. Identify an input device by pressing one of its buttons. Light guns can use either full-screen or per-window calibration.
 - **LAN co-op** lets two PCs play together as host and guest on the same local network.
 - **Free Play** lets you start and continue without credits. Either pedal can start the game from the title screen. **Direct Start (cabinet)** launches straight into the game using your saved settings. Run **Settings.bat** to reopen Settings.
 - Choose from five arcade difficulty levels from **Very Easy** to **Very Hard**, or use **Arcade default**. Settings shows how each level affects the chance of red shots and the speed of homing missiles. The **Ultimate** option works with any difficulty and lets yellow shots aimed at you cost a life while you are out of cover.
@@ -145,7 +145,10 @@ The host accepts the connection on TCP port 3742. Each PC uses its own control a
 ### Two players on the same PC
 
 1. Select **Game & System → Game mode → Local co-op**.
-2. Choose a **Local co-op layout**. **Side by side** puts Player 1 on the left and Player 2 on the right of the primary display. For two monitors, press **Win + P** and choose **Extend** in Windows. Select **Fullscreen on separate displays**, then choose a different display for each player. Use **Refresh displays** after connecting a monitor. Each window fills its assigned display at the current Windows resolution.
+2. Choose a **Local co-op layout**.
+   - **Side by side** places both games in the desktop work area.
+   - **Fullscreen Split-Screen (Fit)** centers both 16:9 views on the primary display and covers the desktop. Click **Background...** to choose a local PNG, JPEG or BMP. One image spans the screen behind both players. It is centered and cropped to fit, so keep important details near the top and bottom. Click **Save** to remember the path. **Remove** restores black bars and keeps your file. Missing or unreadable images also give black bars.
+   - **Fullscreen on separate displays** fills one monitor per player. Press **Win + P** and choose **Extend** in Windows, then choose a different display for each player. Use **Refresh displays** after connecting a monitor.
 3. Under **Aim & Controls**, configure **Player 1** and **Player 2** in turn. Assign each player a mouse, light gun, or controller and customize their sensitivity and bindings. **Identify by button press** selects the device whose button you press.
 4. Choose **Save & Play**. Add a credit and select **2-Player Co-op** on both sides.
 
