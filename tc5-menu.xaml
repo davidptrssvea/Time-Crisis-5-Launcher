@@ -724,6 +724,7 @@
                                 <ComboBox x:Name="CmbLocalLayout" AutomationProperties.Name="Local co-op layout">
                                     <ComboBoxItem Content="Side by side on the primary display" Tag="SideBySide"/>
                                     <ComboBoxItem Content="Fullscreen Split-Screen (Fit)" Tag="FullscreenFit"/>
+                                    <ComboBoxItem Content="Fullscreen Split-Screen (Fill)" Tag="FullscreenFill" ToolTip="Stretch each view to fill its half of the screen without cropping."/>
                                     <ComboBoxItem Content="Fullscreen on separate displays" Tag="SeparateDisplays"/>
                                 </ComboBox>
                                 <StackPanel x:Name="LocalBackgroundPanel" Visibility="Collapsed" Margin="0,0,0,6">

@@ -282,6 +282,10 @@ namespace
         if (HandleWindowExit(window, message, wParam) || HandleGamePause(window, message, wParam, lParam)) return 0;
         if (message >= WM_KEYFIRST && message <= WM_KEYLAST &&
             pauseKeyboardKey && wParam == pauseKeyboardKey) return 0;
+        // Fill resizes only the presentation surface. Let D3D9 stretch the
+        // original 16:9 frame instead of letting UE3 rebuild a portrait view.
+        if (message == WM_SIZE && wParam == SIZE_RESTORED && window == TC5LocalGame::viewport &&
+            TC5LocalGame::fillSize.cx > 0) return 0;
         return originalGameWindowProc(window, message, wParam, lParam);
     }
 

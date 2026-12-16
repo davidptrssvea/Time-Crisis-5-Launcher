@@ -216,6 +216,19 @@ namespace TC5LocalCoop
             finally { if (previous != IntPtr.Zero) Native.SetThreadDpiAwarenessContext(previous); }
         }
 
+        // Keep both UE3 back buffers at the Fit resolution. D3D9 scales each
+        // presentation to the client rectangle used for the player's aim.
+        public static Rectangle[] GetFillBounds(Rectangle screen)
+        {
+            int half = screen.Width / 2;
+            if (half < 640 || screen.Height < 1)
+                throw new InvalidOperationException("Local co-op needs a desktop at least 1280 pixels wide.");
+            return new[] {
+                new Rectangle(screen.Left, screen.Top, half, screen.Height),
+                new Rectangle(screen.Left + half, screen.Top, screen.Width - half, screen.Height)
+            };
+        }
+
         internal static void PlaceCabinet(IntPtr window, Rectangle bounds)
         {
             IntPtr previous = Native.SetThreadDpiAwarenessContext(new IntPtr(-4));
@@ -650,10 +663,11 @@ namespace TC5LocalCoop
             if (windows.Length == 2)
             {
                 bool separate = profiles.Any(profile => !String.IsNullOrEmpty(profile.DisplayId));
-                bool fit = !separate && Environment.GetEnvironmentVariable("TC5_SPLIT_FIT") == "1";
+                bool fill = !separate && Environment.GetEnvironmentVariable("TC5_SPLIT_FILL") == "1";
+                bool fit = !separate && !fill && Environment.GetEnvironmentVariable("TC5_SPLIT_FIT") == "1";
                 layout = separate
                     ? Desktop.GetFullscreenBounds(profiles[0].DisplayId, profiles[1].DisplayId)
-                    : Desktop.GetCabinetBounds(fit);
+                    : fill ? Desktop.GetFillBounds(Screen.PrimaryScreen.Bounds) : Desktop.GetCabinetBounds(fit);
                 if (fit)
                     background = new CabinetBackground(Screen.PrimaryScreen.Bounds, layout,
                         Environment.GetEnvironmentVariable("TC5_SPLIT_BACKGROUND"));

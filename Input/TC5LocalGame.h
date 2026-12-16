@@ -11,6 +11,7 @@ namespace TC5LocalGame
     constexpr UINT Actions[] = { VK_LBUTTON, 'T', 'Y', 'O', 'B', 'H', 'Q' };
 
     inline HWND viewport;
+    inline SIZE fillSize{};
     inline UINT inputMessage;
     inline bool traceEvents;
     inline unsigned int aimX = 32768, aimY = 32768;
@@ -100,10 +101,13 @@ namespace TC5LocalGame
             bounds.bottom > 0 ? MulDiv(aimY, bounds.bottom - 1, 65535) : 0
         };
         if (gameAxes && bounds.right > 0 && bounds.bottom > 0) {
-            gameAxes[0] = point.x;
-            gameAxes[1] = point.y;
-            gameAxes[2] = bounds.right;
-            gameAxes[3] = bounds.bottom;
+            // Arcade axes use render pixels, while Windows uses client pixels.
+            const LONG width = fillSize.cx ? fillSize.cx : bounds.right;
+            const LONG height = fillSize.cy ? fillSize.cy : bounds.bottom;
+            gameAxes[0] = MulDiv(aimX, width - 1, 65535);
+            gameAxes[1] = MulDiv(aimY, height - 1, 65535);
+            gameAxes[2] = width;
+            gameAxes[3] = height;
         }
         return point;
     }
@@ -173,6 +177,11 @@ namespace TC5LocalGame
         if (inputMessage && message->message == inputMessage) {
             if (!viewport && message->wParam == Attach && message->hwnd) {
                 viewport = message->hwnd;
+                wchar_t fill[2]{};
+                RECT client{};
+                if (GetEnvironmentVariableW(L"TC5_SPLIT_FILL", fill, 2) == 1 && fill[0] == L'1' &&
+                    GetClientRect(viewport, &client) && client.right > 0 && client.bottom > 0)
+                    fillSize = {client.right, client.bottom};
                 AimInClient();
                 SetPropW(viewport, ReadyProperty, reinterpret_cast<HANDLE>(1));
                 MSG activate = *message;
