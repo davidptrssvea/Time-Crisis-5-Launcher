@@ -286,7 +286,9 @@ namespace
         // original 16:9 frame instead of letting UE3 rebuild a portrait view.
         if (message == WM_SIZE && wParam == SIZE_RESTORED && window == TC5LocalGame::viewport &&
             TC5LocalGame::fillSize.cx > 0) return 0;
-        return originalGameWindowProc(window, message, wParam, lParam);
+        const LRESULT result = originalGameWindowProc(window, message, wParam, lParam);
+        TC5LocalGame::KeepDisplayBounds(window, message, wParam, lParam);
+        return result;
     }
 
     LRESULT CALLBACK StartupWindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
@@ -317,6 +319,7 @@ namespace
             return 1;
         }
         if (message == WM_POWERBROADCAST && wParam <= 1) return BROADCAST_QUERY_DENY;
+        TC5LocalGame::KeepDisplayBounds(window, message, wParam, lParam);
         return DefWindowProcW(window, message, wParam, lParam);
     }
 

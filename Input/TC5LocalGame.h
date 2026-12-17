@@ -12,6 +12,38 @@ namespace TC5LocalGame
 
     inline HWND viewport;
     inline SIZE fillSize{};
+    inline RECT displayRect{};
+
+    inline void ReadDisplayRect()
+    {
+        wchar_t value[80]{};
+        const DWORD length = GetEnvironmentVariableW(L"TC5_DISPLAY_RECT", value, ARRAYSIZE(value));
+        long x, y, width, height;
+        if (length && length < ARRAYSIZE(value) &&
+            swscanf_s(value, L"%ld,%ld,%ld,%ld", &x, &y, &width, &height) == 4 &&
+            x >= -32768 && x <= 32767 && y >= -32768 && y <= 32767 &&
+            width > 0 && width <= 32767 && height > 0 && height <= 32767)
+            displayRect = {x, y, x + width, y + height};
+    }
+
+    // UE3 can restore a caption and recenter both windows during a device reset.
+    // Keep the assigned client area in place before Windows paints that frame.
+    inline void KeepDisplayBounds(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+    {
+        if (window != viewport || displayRect.right <= displayRect.left) return;
+        if (message == WM_STYLECHANGING && static_cast<int>(wParam) == GWL_STYLE)
+            reinterpret_cast<STYLESTRUCT*>(lParam)->styleNew &= ~WS_OVERLAPPEDWINDOW;
+        if (message != WM_WINDOWPOSCHANGING || IsIconic(window)) return;
+        auto& pos = *reinterpret_cast<WINDOWPOS*>(lParam);
+        if (!(pos.flags & SWP_NOMOVE)) {
+            pos.x = displayRect.left;
+            pos.y = displayRect.top;
+        }
+        if (!(pos.flags & SWP_NOSIZE)) {
+            pos.cx = displayRect.right - displayRect.left;
+            pos.cy = displayRect.bottom - displayRect.top;
+        }
+    }
     inline UINT inputMessage;
     inline bool traceEvents;
     inline unsigned int aimX = 32768, aimY = 32768;
@@ -181,6 +213,9 @@ namespace TC5LocalGame
         if (inputMessage && message->message == inputMessage) {
             if (!viewport && message->wParam == Attach && message->hwnd) {
                 viewport = message->hwnd;
+                wchar_t mode[2]{};
+                if (GetEnvironmentVariableW(L"TC5_BORDERLESS", mode, 2) == 1 && mode[0] == L'1')
+                    ReadDisplayRect();
                 wchar_t fill[2]{};
                 if (GetEnvironmentVariableW(L"TC5_SPLIT_FILL", fill, 2) == 1 && fill[0] == L'1') {
                     // Attach can arrive while the framed startup window is still visible.
