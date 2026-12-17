@@ -92,22 +92,26 @@ namespace TC5LocalGame
         return originalBind(socket, address, size);
     }
 
-    inline POINT AimInClient()
+    inline POINT AimInViewport()
     {
-        RECT bounds = {};
-        GetClientRect(viewport, &bounds);
+        // Fill stretches a fixed UE3 frame to a larger Windows client. Both
+        // the Scaleform cursor and the arcade axes use the original frame.
+        SIZE size = fillSize;
+        if (!size.cx) {
+            RECT client{};
+            GetClientRect(viewport, &client);
+            size = {client.right, client.bottom};
+        }
+        if (size.cx <= 0 || size.cy <= 0) return {};
         const POINT point{
-            bounds.right > 0 ? MulDiv(aimX, bounds.right - 1, 65535) : 0,
-            bounds.bottom > 0 ? MulDiv(aimY, bounds.bottom - 1, 65535) : 0
+            MulDiv(aimX, size.cx - 1, 65535),
+            MulDiv(aimY, size.cy - 1, 65535)
         };
-        if (gameAxes && bounds.right > 0 && bounds.bottom > 0) {
-            // Arcade axes use render pixels, while Windows uses client pixels.
-            const LONG width = fillSize.cx ? fillSize.cx : bounds.right;
-            const LONG height = fillSize.cy ? fillSize.cy : bounds.bottom;
-            gameAxes[0] = MulDiv(aimX, width - 1, 65535);
-            gameAxes[1] = MulDiv(aimY, height - 1, 65535);
-            gameAxes[2] = width;
-            gameAxes[3] = height;
+        if (gameAxes) {
+            gameAxes[0] = point.x;
+            gameAxes[1] = point.y;
+            gameAxes[2] = size.cx;
+            gameAxes[3] = size.cy;
         }
         return point;
     }
@@ -115,7 +119,7 @@ namespace TC5LocalGame
     inline BOOL WINAPI CursorPosition(LPPOINT point)
     {
         if (!viewport) return cursor(point);
-        *point = AimInClient();
+        *point = AimInViewport();
         return ClientToScreen(viewport, point);
     }
 
@@ -134,7 +138,7 @@ namespace TC5LocalGame
 
     inline LPARAM AimMessagePosition()
     {
-        const POINT point = AimInClient();
+        const POINT point = AimInViewport();
         TC5MenuAim::Move(point);
         return MAKELPARAM(point.x, point.y);
     }
@@ -178,11 +182,23 @@ namespace TC5LocalGame
             if (!viewport && message->wParam == Attach && message->hwnd) {
                 viewport = message->hwnd;
                 wchar_t fill[2]{};
-                RECT client{};
-                if (GetEnvironmentVariableW(L"TC5_SPLIT_FILL", fill, 2) == 1 && fill[0] == L'1' &&
-                    GetClientRect(viewport, &client) && client.right > 0 && client.bottom > 0)
-                    fillSize = {client.right, client.bottom};
-                AimInClient();
+                if (GetEnvironmentVariableW(L"TC5_SPLIT_FILL", fill, 2) == 1 && fill[0] == L'1') {
+                    // Attach can arrive while the framed startup window is still visible.
+                    wchar_t value[32]{};
+                    const DWORD length = GetEnvironmentVariableW(L"TC5_FILL_VIEWPORT", value, ARRAYSIZE(value));
+                    long width = 0, height = 0;
+                    if (length && length < ARRAYSIZE(value) &&
+                        swscanf_s(value, L"%ldx%ld", &width, &height) == 2 &&
+                        width > 0 && width <= 32767 && height > 0 && height <= 32767) {
+                        fillSize = {width, height};
+                    } else {
+                        // Compatibility with launchers predating TC5_FILL_VIEWPORT.
+                        RECT client{};
+                        if (GetClientRect(viewport, &client) && client.right > 0 && client.bottom > 0)
+                            fillSize = {client.right, client.bottom};
+                    }
+                }
+                AimInViewport();
                 SetPropW(viewport, ReadyProperty, reinterpret_cast<HANDLE>(1));
                 MSG activate = *message;
                 activate.message = WM_ACTIVATE;

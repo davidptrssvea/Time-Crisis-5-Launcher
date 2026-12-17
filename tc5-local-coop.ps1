@@ -189,6 +189,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             $start.EnvironmentVariables['__COMPAT_LAYER'] = 'WIN8RTM HIGHDPIAWARE'
             $start.EnvironmentVariables['TC5_LOCAL_COOP'] = '1'
             $start.EnvironmentVariables['TC5_SPLIT_FILL'] = if ($fill) { '1' } else { '0' }
+            if ($fill) { $start.EnvironmentVariables['TC5_FILL_VIEWPORT'] = $cabinetSettings.Resolution }
             $start.EnvironmentVariables['TC5_PAUSE_KEY'] = [string]$script:TC5PauseKeys[$settings.PauseKey]
             Set-TC5AudioEnvironment $start $Settings
             $start.EnvironmentVariables['TC5_FREE_PLAY'] = if ($Settings.FreePlay) { '1' } else { '0' }
