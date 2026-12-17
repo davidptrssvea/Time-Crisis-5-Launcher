@@ -158,6 +158,14 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
         } else {
             $layout = [TC5LocalCoop.Desktop]::GetCabinetBounds(($fit -or $fill))
         }
+        if ($Settings.HideAim) {
+            $profiles = foreach ($player in $profiles) {
+                $profile = [ordered]@{}
+                foreach ($key in $player.Keys) { $profile[$key] = $player[$key] }
+                $profile.SightMode = 'Off'
+                $profile
+            }
+        }
         $cabinetSettings = [ordered]@{}
         foreach ($key in $Settings.Keys) { $cabinetSettings[$key] = $Settings[$key] }
 
@@ -195,6 +203,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             }
             $start.EnvironmentVariables['TC5_PAUSE_KEY'] = [string]$script:TC5PauseKeys[$settings.PauseKey]
             Set-TC5AudioEnvironment $start $Settings
+            $start.EnvironmentVariables['TC5_HIDE_AIM'] = if ($Settings.HideAim) { '1' } else { '0' }
             $start.EnvironmentVariables['TC5_FREE_PLAY'] = if ($Settings.FreePlay) { '1' } else { '0' }
             $start.EnvironmentVariables['TC5_BORDERLESS'] = if ($separate) { '1' } else { '0' }
             $start.EnvironmentVariables['TC5_MOUSE_COMPAT'] = '0'

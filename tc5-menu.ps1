@@ -183,6 +183,7 @@ function Initialize-TC5SettingsView {
     $cmbAimMode = $settingsView.FindName('CmbAimMode')
     $mouseSensitivity = $settingsView.FindName('MouseSensitivity')
     $mouseSensitivityPanel = $settingsView.FindName('MouseSensitivityPanel')
+    $chkHideAim = $settingsView.FindName('ChkHideAim')
     $cmbCrosshairMode = $settingsView.FindName('CmbCrosshairMode')
     $cmbCrosshairStyle = $settingsView.FindName('CmbCrosshairStyle')
     $cmbCrosshairSize = $settingsView.FindName('CmbCrosshairSize')
@@ -274,6 +275,7 @@ function Initialize-TC5SettingsView {
     $chkMotionBlur.IsChecked = $settings.MotionBlur
     Set-ComboByTag $cmbAimMode $settings.AimMode
     $mouseSensitivity.Value = $settings.MouseSensitivity
+    $chkHideAim.IsChecked = $settings.HideAim
     Set-ComboByTag $cmbCrosshairMode $settings.CrosshairMode
     Set-ComboByTag $cmbCrosshairStyle $settings.CrosshairStyle
     Set-ComboByTag $cmbCrosshairSize $settings.CrosshairSize
@@ -755,6 +757,7 @@ function Initialize-TC5SettingsView {
             AimMode           = Get-ComboTag $cmbAimMode
             Gamepad           = $settings.Gamepad
             MouseSensitivity  = [int]$mouseSensitivity.Value
+            HideAim          = [bool]$chkHideAim.IsChecked
             CrosshairMode    = Get-ComboTag $cmbCrosshairMode
             CrosshairStyle   = Get-ComboTag $cmbCrosshairStyle
             CrosshairSize    = Get-ComboTag $cmbCrosshairSize
@@ -789,7 +792,8 @@ function Initialize-TC5SettingsView {
     $btnCancel.Add_Click({ Show-LauncherHome })
 
     function Update-ControlState {
-        $vectorEnabled = (Get-ComboTag $cmbCrosshairMode) -eq 'HD4K'
+        $cmbCrosshairMode.IsEnabled = -not $chkHideAim.IsChecked
+        $vectorEnabled = $cmbCrosshairMode.IsEnabled -and (Get-ComboTag $cmbCrosshairMode) -eq 'HD4K'
         $cmbCrosshairStyle.IsEnabled = $vectorEnabled
         $cmbCrosshairSize.IsEnabled = $vectorEnabled
         $aimMode = Get-ComboTag $cmbAimMode
@@ -820,6 +824,7 @@ function Initialize-TC5SettingsView {
     }
     $chkFullscreen.Add_Click({ Update-ControlState })
     $cmbAimMode.Add_SelectionChanged({ Update-ControlState })
+    $chkHideAim.Add_Click({ Update-ControlState })
     $cmbCrosshairMode.Add_SelectionChanged({ Update-ControlState })
     $cmbGameMode.Add_SelectionChanged({
         try { Update-ControlState }

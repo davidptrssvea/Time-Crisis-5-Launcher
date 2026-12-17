@@ -539,6 +539,7 @@ namespace TC5LocalCoop
 
         private void SetAction(int action, bool down)
         {
+            if (action == ToggleSight && Profile.SightMode == "Off") return;
             if (action == ToggleSight && UsesVectorSight)
             {
                 if (down) SightVisible = !SightVisible;

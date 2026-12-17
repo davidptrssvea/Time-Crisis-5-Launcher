@@ -220,6 +220,7 @@ function Get-TC5Settings {
         HardMode = $false
         AttractVolume = 100
         GameVolume = 100
+        HideAim = $false
         FreePlay = $false
         RecoilOutput = $false
         DirectStart = $false
@@ -539,7 +540,7 @@ function Set-TC5EngineSettings($settings, [string]$GameRoot = $script:TC5Root, [
     }
 
 
-    Set-TC5InputBindings $settings.Bindings $userConfigRoot $GameRoot
+    Set-TC5InputBindings $settings.Bindings $userConfigRoot $GameRoot -HideAim:$settings.HideAim
 
     $gameConfigs = @(
         (Join-Path $GameRoot 'TC5\TimeCrisisGame\Config\DefaultGame.ini'),
@@ -547,7 +548,7 @@ function Set-TC5EngineSettings($settings, [string]$GameRoot = $script:TC5Root, [
         (Join-Path $userConfigRoot 'TimeCrisisGame.ini')
     )
     $reticleKeys = [ordered]@{
-        bDisplayGunCrosshairs = if ($settings.CrosshairMode -eq 'Native') { 'True' } else { 'False' }
+        bDisplayGunCrosshairs = if (!$settings.HideAim -and $settings.CrosshairMode -eq 'Native') { 'True' } else { 'False' }
     }
     foreach ($gameConfig in ($gameConfigs | Select-Object -Unique)) {
         if (-not [IO.File]::Exists($gameConfig)) { continue }
@@ -570,7 +571,7 @@ function Format-TC5InputEntry([string]$Binding, [string]$Command) {
     return "$entry)"
 }
 
-function Set-TC5InputBindings($Bindings, [string]$UserConfigRoot, [string]$GameRoot = $script:TC5Root) {
+function Set-TC5InputBindings($Bindings, [string]$UserConfigRoot, [string]$GameRoot = $script:TC5Root, [switch]$HideAim) {
     if (-not $Bindings -or @($Bindings.Values | Sort-Object -Unique).Count -ne $script:TC5Actions.Count) {
         throw 'Each control needs a different binding.'
     }
@@ -605,6 +606,7 @@ function Set-TC5InputBindings($Bindings, [string]$UserConfigRoot, [string]$GameR
         $newline = if ($original.Contains("`r`n")) { "`r`n" } else { "`n" }
         $prefix = if ($path -eq $defaultInput) { '.' } else { '' }
         $entries = foreach ($action in $actions) {
+            if ($HideAim -and $action -eq 'Crosshair') { continue }
             $prefix + (Format-TC5InputEntry $Bindings[$action] $script:TC5Actions[$action].Command)
         }
         $match = [Regex]::Match($original, $sectionPattern)
@@ -613,6 +615,12 @@ function Set-TC5InputBindings($Bindings, [string]$UserConfigRoot, [string]$GameR
         $body = $body -replace "^(?m)\.?$stockPause(?:\r?\n|\z)", ''
         $body = $body -replace "(?ms)^$startMarker\r?\n.*?^$endMarker(?:\r?\n|\z)", ''
         $body = $body -replace ('(?m)^\.?(' + ($legacy -join '|') + ')(?:\r?\n|\z)'), ''
+        # Older user INIs may contain an unmarked ToggleCrosshair binding.
+        # Comment it reversibly so it cannot turn the game sight back on.
+        $body = $body -replace '(?m)^; TC5 HIDDEN SIGHT: ', ''
+        if ($HideAim) {
+            $body = $body -replace '(?im)^(?=\.?Bindings=\([^\r\n]*Command="ToggleCrosshair")', '; TC5 HIDDEN SIGHT: '
+        }
         $block = (@($startMarker) + $entries + $endMarker) -join $newline
         $section = $match.Groups[1].Value + $body.TrimEnd("`r`n".ToCharArray()) +
                    $newline + $newline + $block + $newline + $newline
@@ -846,7 +854,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         $logReady = $true
         $windowMode = Get-TC5WindowMode $settings
         $gamepad = $settings.AimMode -eq 'Gamepad'
-        $useOverlay = -not $gamepad -and $settings.CrosshairMode -eq 'HD4K'
+        $useOverlay = !$settings.HideAim -and -not $gamepad -and $settings.CrosshairMode -eq 'HD4K'
         $sslCnf = Join-Path $script:TC5Root 'openssl.cnf'
         $crossExe = Join-Path $script:TC5Root 'TC5Crosshair.exe'
         $inputDir = Join-Path $script:TC5Root 'Input'
@@ -890,6 +898,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         $start.EnvironmentVariables['TC5_GAMEPAD'] = if ($gamepad) { '1' } else { '0' }
         $start.EnvironmentVariables['TC5_PAUSE_KEY'] = [string]$script:TC5PauseKeys[$settings.PauseKey]
         Set-TC5AudioEnvironment $start $settings
+        $start.EnvironmentVariables['TC5_HIDE_AIM'] = if ($settings.HideAim) { '1' } else { '0' }
         $start.EnvironmentVariables['TC5_FREE_PLAY'] = if ($settings.FreePlay) { '1' } else { '0' }
         $start.EnvironmentVariables['TC5_SHOW_NORMAL'] = '1'
         $start.EnvironmentVariables['TC5_HARD_MODE'] = if ($settings.HardMode) { '1' } else { '0' }
@@ -944,7 +953,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
             $profile = [ordered]@{}
             foreach ($key in $settings.Gamepad.Keys) { $profile[$key] = $settings.Gamepad[$key] }
             $profile.Bindings = $settings.Bindings
-            $profile.SightMode = $settings.CrosshairMode
+            $profile.SightMode = if ($settings.HideAim) { 'Off' } else { $settings.CrosshairMode }
             $profile.SightStyle = $settings.CrosshairStyle
             $profile.SightSize = $settings.CrosshairSize
             $profileFile = Join-Path $script:TC5Root 'Logs\gamepad-session.json'

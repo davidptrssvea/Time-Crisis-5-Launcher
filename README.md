@@ -25,6 +25,7 @@ Find release notes, source archives, and SHA-256 checksums on the [latest releas
 
 - Use a Windows mouse, a Raw Input light gun such as Sinden, or an XInput controller. Remap keyboard, mouse, and controller buttons and adjust mouse or stick sensitivity.
 - Aim with the left stick, right stick, or both. By default, **RT** and **LT** both fire, while **LB** and **RB** operate the left and right pedals. Hold a pedal to step out of cover, then release it to take cover and reload.
+- In **Aim & Controls**, check **Hide cursor and crosshairs during play** to hide the mouse pointer and sights for both players. Save settings to keep this choice across launches. Uncheck it to restore your previous styles.
 - Choose a 4K vector crosshair with adjustable style and size, the original game crosshair, or no crosshair. Press **F8** to toggle the vector crosshair.
 - Navigate the launcher, Settings, and the pause menu with a controller. The focused option is clearly highlighted.
 - Optional TCP outputs for recoil, reload and ammo, with independent signals for each player in local co-op.

@@ -469,6 +469,8 @@
                               Padding="0,0,10,5" Focusable="False">
                     <GroupBox Header="Aim &amp; Controls">
                         <StackPanel>
+                            <CheckBox x:Name="ChkHideAim" Content="Hide cursor and crosshairs during play" Margin="0,0,0,8"
+                                      ToolTip="Applies to both players. Your selected crosshair styles are preserved."/>
                             <StackPanel x:Name="SoloAimPanel">
                                 <TextBlock Text="Aim input" FontWeight="Normal"/>
                                 <ComboBox x:Name="CmbAimMode">

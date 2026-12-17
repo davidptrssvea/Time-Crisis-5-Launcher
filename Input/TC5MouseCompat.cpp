@@ -136,6 +136,7 @@ namespace
         PatchInstructionByte(image, imageSize, startupShowRva, startupShow, 2, command);
     }
 
+    bool hideAim;
     WNDPROC originalGameWindowProc;
     void (*requestGameExit)(BOOL);
     const unsigned char* exitGameImage;
@@ -282,6 +283,11 @@ namespace
         if (HandleWindowExit(window, message, wParam) || HandleGamePause(window, message, wParam, lParam)) return 0;
         if (message >= WM_KEYFIRST && message <= WM_KEYLAST &&
             pauseKeyboardKey && wParam == pauseKeyboardKey) return 0;
+        // Only hide the pointer over the game client. Leave desktop and launcher cursors alone.
+        if (hideAim && message == WM_SETCURSOR && LOWORD(lParam) == HTCLIENT) {
+            SetCursor(nullptr);
+            return TRUE;
+        }
         // Fill resizes only the presentation surface. Let D3D9 stretch the
         // original 16:9 frame instead of letting UE3 rebuild a portrait view.
         if (message == WM_SIZE && wParam == SIZE_RESTORED && window == TC5LocalGame::viewport &&
@@ -554,6 +560,7 @@ BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID)
             value[0] >= L'0' && value[0] <= L'4') {
             difficulty = value[0] - L'0';
         }
+        hideAim = Enabled(L"TC5_HIDE_AIM");
         const bool hardMode = Enabled(L"TC5_HARD_MODE");
         const bool freePlay = Enabled(L"TC5_FREE_PLAY");
         TC5HardMode::Install(hardMode, difficulty, freePlay);
