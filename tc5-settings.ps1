@@ -192,6 +192,7 @@ function Get-TC5Settings {
         Resolution = '1920x1080'
         Fullscreen = $true
         VSync = $true
+        LowLatency = $false
         Anisotropy = 16
         Antialiasing = 'Off'
         Bindings = Get-TC5DefaultBindings
@@ -472,6 +473,7 @@ function Set-TC5EngineSettings($settings, [string]$GameRoot = $script:TC5Root, [
         'ResX'                                   = $width
         'ResY'                                   = $height
         'Fullscreen'                             = if ((Get-TC5WindowMode $settings) -eq 'Fullscreen') { 'True' } else { 'False' }
+        'OneFrameThreadLag'                      = if ($settings.LowLatency) { 'False' } else { 'True' }
         'UseVsync'                               = if ($settings.VSync) { 'True' } else { 'False' }
         'ScreenPercentage'                       = $scaleF
         'UpscaleScreenPercentage'                = 'True'

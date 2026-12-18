@@ -387,7 +387,10 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <CheckBox x:Name="ChkFullscreen" Grid.Column="0" Content="Start in fullscreen"/>
-                                <CheckBox x:Name="ChkVSync" Grid.Column="2" Content="VSync"/>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                    <CheckBox x:Name="ChkVSync" Content="VSync"/>
+                                    <CheckBox x:Name="ChkLowLatency" Margin="12,0,0,0" Content="Low Latency" ToolTip="Wait for the render thread each frame. May reduce frame rate on slower PCs."/>
+                                </StackPanel>
                             </Grid>
 
                             <Grid Margin="0,4,0,0">

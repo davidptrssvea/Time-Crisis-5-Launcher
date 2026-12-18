@@ -172,6 +172,7 @@ function Initialize-TC5SettingsView {
     $cmbRenderScale = $settingsView.FindName('CmbRenderScale')
     $chkFullscreen = $settingsView.FindName('ChkFullscreen')
     $chkVSync = $settingsView.FindName('ChkVSync')
+    $chkLowLatency = $settingsView.FindName('ChkLowLatency')
     $cmbAF = $settingsView.FindName('CmbAnisotropy')
     $cmbAA = $settingsView.FindName('CmbAntialiasing')
     $cmbShadows = $settingsView.FindName('CmbShadows')
@@ -265,6 +266,7 @@ function Initialize-TC5SettingsView {
     Set-ComboByTag $cmbRenderScale "$($settings.RenderScale)"
     $chkFullscreen.IsChecked = $settings.Fullscreen
     $chkVSync.IsChecked = $settings.VSync
+    $chkLowLatency.IsChecked = $settings.LowLatency
     Set-ComboByTag $cmbAF "$($settings.Anisotropy)"
     Set-ComboByTag $cmbAA $settings.Antialiasing
     Set-ComboByTag $cmbShadows $settings.ShadowQuality
@@ -744,6 +746,7 @@ function Initialize-TC5SettingsView {
             Resolution       = Get-ComboTag $cmbRes
             Fullscreen       = [bool]$chkFullscreen.IsChecked
             VSync            = [bool]$chkVSync.IsChecked
+            LowLatency       = [bool]$chkLowLatency.IsChecked
             Anisotropy       = [int](Get-ComboTag $cmbAF)
             Antialiasing     = Get-ComboTag $cmbAA
             Bindings         = $bindingState.Solo
