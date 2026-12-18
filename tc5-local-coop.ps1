@@ -60,6 +60,9 @@ function Start-TC5RecoilOutput([Diagnostics.Process[]]$Games) {
 }
 
 function Assert-TC5LocalProfiles($Players, [switch]$ForLaunch) {
+    if ($Players.P1.TriggerToken -and $Players.P1.TriggerToken -eq $Players.P2.TriggerToken) {
+        throw 'Both players have the same trigger. Pair each gun separately or clear the override.'
+    }
     $keyboard = @{}
     $selected = @{}
     foreach ($side in 'P1', 'P2') {
@@ -203,6 +206,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             }
             $start.EnvironmentVariables['TC5_PAUSE_KEY'] = [string]$script:TC5PauseKeys[$settings.PauseKey]
             Set-TC5AudioEnvironment $start $Settings
+            $start.EnvironmentVariables['TC5_AUDIO_DEVICE'] = [string]$Settings["LocalAudioP$side"]
             $start.EnvironmentVariables['TC5_HIDE_AIM'] = if ($Settings.HideAim) { '1' } else { '0' }
             $start.EnvironmentVariables['TC5_FREE_PLAY'] = if ($Settings.FreePlay) { '1' } else { '0' }
             $start.EnvironmentVariables['TC5_BORDERLESS'] = if ($separate) { '1' } else { '0' }

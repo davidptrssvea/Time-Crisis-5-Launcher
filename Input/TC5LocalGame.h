@@ -175,6 +175,19 @@ namespace TC5LocalGame
         return MAKELPARAM(point.x, point.y);
     }
 
+    // DispatchMessage filters queued clicks. A synchronous legacy click can
+    // also reach the focused display directly. Accept only the router's click.
+    inline UINT routedClick;
+    inline bool IgnoreDisplayClick(HWND window, UINT message)
+    {
+        if (window != viewport || displayRect.right <= displayRect.left) return false;
+        if (message != WM_LBUTTONDOWN && message != WM_LBUTTONUP && message != WM_LBUTTONDBLCLK)
+            return false;
+        if (message != routedClick) return true;
+        routedClick = 0;
+        return false;
+    }
+
     inline LRESULT ApplyInput(const MSG& message)
     {
         MSG translated = message;
@@ -199,6 +212,10 @@ namespace TC5LocalGame
             translated.message = down ? WM_LBUTTONDOWN : WM_LBUTTONUP;
             translated.wParam = down ? MK_LBUTTON : 0;
             translated.lParam = AimMessagePosition();
+            routedClick = translated.message;
+            const auto result = dispatch(&translated);
+            routedClick = 0;
+            return result;
         } else {
             translated.message = down ? WM_KEYDOWN : WM_KEYUP;
             translated.wParam = key;

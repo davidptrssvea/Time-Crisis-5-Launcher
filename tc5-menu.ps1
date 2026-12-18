@@ -204,6 +204,8 @@ function Initialize-TC5SettingsView {
     $localSensitivityLabel = $settingsView.FindName('LocalSensitivityLabel')
     $chkAbsoluteToWindow = $settingsView.FindName('ChkAbsoluteToWindow')
     $deviceStatus = $settingsView.FindName('LocalDeviceStatus')
+    $pairTrigger = $settingsView.FindName('PairTrigger')
+    $clearTrigger = $settingsView.FindName('ClearTrigger')
     $identifyButton = $settingsView.FindName('BtnIdentifyDevice')
     $chkHardMode = $settingsView.FindName('ChkHardMode')
     $attractVolume = $settingsView.FindName('AttractVolume')
@@ -290,6 +292,26 @@ function Initialize-TC5SettingsView {
     $chkHardMode.IsChecked = $settings.HardMode
     $attractVolume.Value = $settings.AttractVolume
     $gameVolume.Value = $settings.GameVolume
+    Initialize-TC5LocalInput
+    $outputs = @()
+    try { $outputs = @([TC5LocalCoop.AudioOutput]::Scan()) }
+    catch { Write-TC5Log "Cannot list audio devices. $($_.Exception.Message)" }
+    foreach ($side in 1,2) {
+        $combo = $settingsView.FindName("AudioP$side")
+        $selected = $settings["LocalAudioP$side"]
+        $audioOptions = @([pscustomobject]@{ Label='Windows default'; Id='' }) + $outputs
+        if ($selected -and $selected -notin @($outputs | ForEach-Object Id)) {
+            $audioOptions += [pscustomobject]@{ Label='Disconnected (using default)'; Id=$selected }
+        }
+        foreach ($output in $audioOptions) {
+            $item = [Windows.Controls.ComboBoxItem]::new()
+            $item.Content = $output.Label
+            $item.ToolTip = $output.Label
+            $item.Tag = $output.Id
+            [void]$combo.Items.Add($item)
+        }
+        Set-ComboByTag $combo $selected
+    }
     $chkFreePlay.IsChecked = $settings.FreePlay
     $chkRecoilOutput.IsChecked = $settings.RecoilOutput
     $chkDirectStart.IsChecked = $settings.DirectStart
@@ -493,6 +515,7 @@ function Initialize-TC5SettingsView {
             $localSensitivity.Value = $profile.Sensitivity
             $chkAbsoluteToWindow.IsChecked = $profile.AbsoluteToWindow
             Set-LocalDeviceChoices $profile.DevicePath
+            Update-TriggerButtons
         } else {
             $bindingState.Values = $bindingState.Solo
             Update-GamepadPanel
@@ -505,6 +528,29 @@ function Initialize-TC5SettingsView {
         $localEditor.Devices = @([TC5LocalCoop.Device]::Scan())
     }
 
+    function Update-TriggerButtons {
+        $paired = $localEditor.Key -and $localEditor.Players[$localEditor.Key].TriggerToken
+        $pairTrigger.Content = if ($paired) { 'Re-pair trigger' } else { 'Pair trigger' }
+        $pairTrigger.IsEnabled = !$localEditor.Picker
+        $clearTrigger.IsEnabled = $paired -and !$localEditor.Picker
+    }
+    $pairTrigger.Add_Click({
+        try {
+            Stop-BindingCapture
+            $localEditor.Picker = [TC5LocalCoop.DevicePicker]::new($true)
+            $localEditor.Started = [DateTime]::UtcNow
+            $identifyButton.IsEnabled = $false
+            Update-TriggerButtons
+            $deviceStatus.Text = "Pull the $($localEditor.Key) trigger now. Mouse buttons and keyboard keys supported. Esc cancels."
+            $pickerTimer.Start()
+        } catch { Stop-DevicePicker; Show-TC5Error $_ }
+    })
+    $clearTrigger.Add_Click({
+        $localEditor.Players[$localEditor.Key].TriggerToken = ''
+        Update-TriggerButtons
+        $deviceStatus.Text = 'Using the normal Fire binding.'
+    })
+
     function Stop-DevicePicker([string]$Message = '') {
         $pickerTimer.Stop()
         if ($localEditor.Picker) {
@@ -512,6 +558,7 @@ function Initialize-TC5SettingsView {
             $localEditor.Picker = $null
         }
         $identifyButton.IsEnabled = $true
+        Update-TriggerButtons
         $deviceStatus.Text = $Message
     }
 
@@ -522,6 +569,7 @@ function Initialize-TC5SettingsView {
             $localEditor.Picker = [TC5LocalCoop.DevicePicker]::new()
             $localEditor.Started = [DateTime]::UtcNow
             $identifyButton.IsEnabled = $false
+            Update-TriggerButtons
             $deviceStatus.Text = 'Press a button on the mouse, light gun or gamepad for this player. Esc cancels.'
             $pickerTimer.Start()
         } catch { Show-TC5Error $_ }
@@ -529,7 +577,15 @@ function Initialize-TC5SettingsView {
     $pickerTimer.Add_Tick({
         if (-not $localEditor.Picker) { return }
         $chosen = $localEditor.Picker.ReadSelection()
-        if ($chosen) {
+        if ($chosen -and $localEditor.Picker.TriggerOnly) {
+            $other = if ($localEditor.Key -eq 'P1') { 'P2' } else { 'P1' }
+            if ($chosen -eq $localEditor.Players[$other].TriggerToken) {
+                Stop-DevicePicker "That trigger is paired with $other. Use a different device or button."
+            } else {
+                $localEditor.Players[$localEditor.Key].TriggerToken = $chosen
+                Stop-DevicePicker "Trigger paired with $($localEditor.Key). Save to apply."
+            }
+        } elseif ($chosen) {
             Refresh-LocalDevices
             Set-LocalDeviceChoices $chosen
             Stop-DevicePicker 'Device selected.'
@@ -591,6 +647,10 @@ function Initialize-TC5SettingsView {
             if ($bindingState.Active -eq [string]$sender.Tag) { Stop-BindingCapture }
         })
     }
+    $settingsView.Add_PreviewMouseDown({
+        param($sender, $eventArgs)
+        if ($localEditor.Picker -and $localEditor.Picker.TriggerOnly) { $eventArgs.Handled = $true }
+    })
     $settingsView.Add_PreviewKeyDown({
         param($sender, $eventArgs)
         if ($localEditor.Picker -and $eventArgs.Key -eq 'Escape') {
@@ -598,6 +658,7 @@ function Initialize-TC5SettingsView {
             Stop-DevicePicker 'Device selection cancelled.'
             return
         }
+        if ($localEditor.Picker -and $localEditor.Picker.TriggerOnly) { $eventArgs.Handled = $true; return }
         if (-not $bindingState.Active) {
             $focused = [Windows.Input.Keyboard]::FocusedElement
             if ($eventArgs.Key -eq 'Escape' -and $btnCancel.IsEnabled -and
@@ -771,6 +832,8 @@ function Initialize-TC5SettingsView {
             GameMode         = Get-ComboTag $cmbGameMode
             LocalLayout      = Get-ComboTag $cmbLocalLayout
             LocalBackground  = $settings.LocalBackground
+            LocalAudioP1     = Get-ComboTag ($settingsView.FindName('AudioP1'))
+            LocalAudioP2     = Get-ComboTag ($settingsView.FindName('AudioP2'))
             LocalDisplayP1   = $settings.LocalDisplayP1
             LocalDisplayP2   = $settings.LocalDisplayP2
             CoopHostAddress  = $coopHostAddress.Text.Trim()

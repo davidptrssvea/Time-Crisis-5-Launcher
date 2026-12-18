@@ -557,6 +557,11 @@
                                     <Button x:Name="BtnIdentifyDevice" Padding="12,0" Margin="0"
                                             Background="#27272A" Foreground="#FFFFFF" Content="Identify by button press"/>
                                 </StackPanel>
+                                <WrapPanel Margin="0,6,0,2">
+                                    <Button x:Name="PairTrigger" Content="Pair trigger" Padding="10,0" Margin="0,0,6,0"
+                                            ToolTip="Optional. Pair a mouse button or keyboard key separately from aim."/>
+                                    <Button x:Name="ClearTrigger" Content="Use Fire binding" Padding="10,0"/>
+                                </WrapPanel>
                                 <TextBlock x:Name="LocalDeviceStatus" Foreground="#A1A1AA" TextWrapping="Wrap" FontSize="11"/>
                                 <TextBlock x:Name="LocalSensitivityLabel" Text="Mouse sensitivity" FontWeight="Normal" Margin="0,6,0,0"/>
                                 <Grid Margin="0,4,0,6">
@@ -723,8 +728,23 @@
                                     </Border>
                                 </StackPanel>
                             </Grid>
-                            <TextBlock Text="Set Attract Mode to 0% for a silent demo. Changes apply on the next launch."
+                            <TextBlock Text="Set Attract Mode to 0% for a silent demo. Menus use gameplay volume."
                                        Foreground="#A1A1AA" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Local co-op · P1 audio output"/>
+                                    <ComboBox x:Name="AudioP1" AutomationProperties.Name="Player 1 audio output"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Local co-op · P2 audio output"/>
+                                    <ComboBox x:Name="AudioP2" AutomationProperties.Name="Player 2 audio output"/>
+                                </StackPanel>
+                            </Grid>
                             <TextBlock Text="Game mode" FontWeight="Normal"/>
                             <ComboBox x:Name="CmbGameMode" AutomationProperties.Name="Game mode">
                                 <ComboBoxItem Content="Solo" Tag="Solo"/>

@@ -83,7 +83,7 @@ With **Ultimate** enabled, standard yellow shots aimed at you can cost a life wh
 
 ### Languages
 
-Under **Settings → Game & System → Audio**, set **Attract Mode** and **Gameplay** independently from 0% (mute) to 100% (original volume). Both default to 100%. Attract Mode covers the demo, title screen, and mode and stage selection. Gameplay takes over when a stage loads. For a silent cabinet between games, set Attract Mode to 0% and leave Gameplay at 100%. Both local co-op windows use the same settings. Changes take effect on the next launch and leave the Windows volume mixer untouched.
+Under **Settings → Game & System → Audio**, set **Attract Mode** and **Gameplay** independently from 0% (mute) to 100% (original volume). Both default to 100%. Attract Mode covers the demo and title screen. Gameplay takes over at mode selection, including stage selection. For a silent cabinet between games, set Attract Mode to 0% and leave Gameplay at 100%. Both players share these volume levels. In local co-op you can choose a separate **P1 audio output** and **P2 audio output**, such as HDMI for P1 and a USB headset for P2. Both start on Windows default. A missing output falls back to the default device. Changes take effect on the next launch and leave the Windows volume mixer untouched.
 
 Under **Game & System**, choose **Text language** and **Voice language** independently. Text options are English, Indonesian, Italian, Korean, Portuguese, Russian, Spanish, and Thai. Voice audio is available in US English and Japanese. Changes apply the next time you start the game.
 
@@ -148,6 +148,7 @@ The host accepts the connection on TCP port 3742. Each PC uses its own control a
 ### Two players on the same PC
 
 1. Select **Game & System → Game mode → Local co-op**.
+   - If the sights move independently but both triggers fire for one player, go to **Aim & Controls**, select P1, click **Pair trigger** and pull P1's trigger. Repeat for P2 and save. This overrides the normal Fire binding without changing aim. Choose **Use Fire binding** to undo it. Pairing supports mouse buttons and keyboard keys reported by Raw Input. If both guns send the same button through one virtual device, configure different buttons or keys in the gun software first.
 2. Choose a **Local co-op layout**.
    - **Side by side** places both games in the desktop work area.
    - **Fullscreen Split-Screen (Fit)** centers both 16:9 views on the primary display and covers the desktop. Click **Background...** to choose a local PNG, JPEG or BMP. One image spans the screen behind both players. It is centered and cropped to fit, so keep important details near the top and bottom. Click **Save** to remember the path. **Remove** restores black bars and keeps your file. Missing or unreadable images also give black bars.

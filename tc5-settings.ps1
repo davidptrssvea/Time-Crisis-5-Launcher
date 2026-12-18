@@ -137,6 +137,7 @@ function Get-TC5LocalDefaults([string]$Player) {
     }
     $profile = Get-TC5DefaultGamepad
     $profile.DevicePath = ''
+    $profile.TriggerToken = ''
     $profile.AbsoluteToWindow = $false
     $profile.Bindings = $bindings
     return $profile
@@ -214,6 +215,8 @@ function Get-TC5Settings {
         GameMode = 'Solo'
         LocalLayout = 'SideBySide'
         LocalBackground = ''
+        LocalAudioP1 = ''
+        LocalAudioP2 = ''
         LocalDisplayP1 = ''
         LocalDisplayP2 = ''
         CoopHostAddress = ''
@@ -261,6 +264,9 @@ function Get-TC5Settings {
                 $savedProfile = $value.PSObject.Properties[$player].Value
                 if ($savedProfile -isnot [PSCustomObject]) { continue }
                 if ($savedProfile.DevicePath -is [string]) { $profile.DevicePath = $savedProfile.DevicePath }
+                if ($savedProfile.TriggerToken -is [string] -and $savedProfile.TriggerToken -match '^\d{1,3}:.{1,1024}$') {
+                    $profile.TriggerToken = $savedProfile.TriggerToken
+                }
                 if ($savedProfile.AbsoluteToWindow -is [bool]) { $profile.AbsoluteToWindow = $savedProfile.AbsoluteToWindow }
                 Update-TC5LoadedGamepad $profile $savedProfile
                 $profile.Bindings = Update-TC5LoadedBindings $profile.Bindings $savedProfile.Bindings
@@ -284,7 +290,7 @@ function Get-TC5Settings {
             if ([int]::TryParse([string]$value, [ref]$parsed) -and $parsed -ge 50 -and $parsed -le 200) {
                 $settings[$key] = $parsed
             }
-        } elseif ($key -in 'LocalDisplayP1','LocalDisplayP2','LocalBackground') {
+        } elseif ($key -in 'LocalDisplayP1','LocalDisplayP2','LocalBackground','LocalAudioP1','LocalAudioP2') {
             if ($value -is [string]) { $settings[$key] = $value }
         } elseif ($key -eq 'CoopHostAddress') {
             if ($value -is [string]) { $settings[$key] = Get-TC5CoopAddress $value }

@@ -281,6 +281,7 @@ namespace
     LRESULT CALLBACK GameWindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
     {
         if (HandleWindowExit(window, message, wParam) || HandleGamePause(window, message, wParam, lParam)) return 0;
+        if (TC5LocalGame::IgnoreDisplayClick(window, message)) return 0;
         if (message >= WM_KEYFIRST && message <= WM_KEYLAST &&
             pauseKeyboardKey && wParam == pauseKeyboardKey) return 0;
         // Only hide the pointer over the game client. Leave desktop and launcher cursors alone.

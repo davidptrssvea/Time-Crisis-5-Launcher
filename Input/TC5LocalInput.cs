@@ -12,6 +12,41 @@ using System.Windows.Forms;
 using DsCore.RawInput;
 using DsCore.Win32;
 
+namespace TC5LocalCoop {
+ public sealed class AudioOutput {
+    public string Id {get; private set;}
+    public string Label {get; private set;}
+
+    // TC5 uses the XAudio 2.7 device list. Persist endpoint IDs, never indices.
+    [ComImport, Guid("8BCF1F58-9FE7-4583-8AC6-E2ADC465C8BB"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudio27 {
+        void GetDeviceCount(out uint count);
+        void GetDeviceDetails(uint index, IntPtr details);
+        void Initialize(uint flags, uint processor);
+    }
+    public static AudioOutput[] Scan() {
+        var devices = new List<AudioOutput>();
+        var type = Type.GetTypeFromCLSID(new Guid("5A508685-A254-4FBA-9B82-9A24B00306AF"));
+        var engine = (IAudio27)Activator.CreateInstance(type);
+        IntPtr data = IntPtr.Zero;
+        try {
+            data = Marshal.AllocHGlobal(2048);
+            engine.Initialize(0, 0xFFFFFFFF);
+            uint count;
+            engine.GetDeviceCount(out count);
+            for (uint i = 0; i < count; ++i) {
+                engine.GetDeviceDetails(i, data);
+                devices.Add(new AudioOutput { Id = Marshal.PtrToStringUni(data), Label = Marshal.PtrToStringUni(IntPtr.Add(data,512)) });
+            }
+        } finally {
+            Marshal.FreeHGlobal(data);
+            Marshal.ReleaseComObject(engine);
+        }
+        return devices.ToArray();
+    }
+ }
+}
+
 namespace TC5LocalCoop
 {
     public sealed class Device
@@ -77,6 +112,31 @@ namespace TC5LocalCoop
         }
     }
 
+    // A composite gun may report aim and trigger on different Raw Input interfaces.
+    // Bind only the chosen button, never use the foreground window to select a player.
+    internal static class Trigger
+    {
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        private static extern uint GetRawInputDeviceInfoW(IntPtr device, uint command,
+            System.Text.StringBuilder buffer, ref uint length);
+
+        internal static string Path(IntPtr device)
+        {
+            if (device == IntPtr.Zero) return null;
+            uint size = 1024;
+            var buffer = new System.Text.StringBuilder((int)size);
+            uint read = GetRawInputDeviceInfoW(device, 0x20000007, buffer, ref size);
+            return read == 0 || read == UInt32.MaxValue ? null : buffer.ToString();
+        }
+
+        internal static string Token(string path, int key)
+        {
+            return String.IsNullOrEmpty(path) ? null : key.ToString(CultureInfo.InvariantCulture) + ":" + path;
+        }
+
+        internal static readonly int[] MouseKeys = { 1, 2, 4, 5, 6 };
+    }
+
     public sealed class DevicePicker : NativeWindow, IDisposable
     {
         private readonly Device[] devices = Device.Scan();
@@ -84,12 +144,16 @@ namespace TC5LocalCoop
         private readonly bool hasXInput;
         public string Selection { get; private set; }
 
-        public DevicePicker()
+        public bool TriggerOnly { get; private set; }
+
+        public DevicePicker() : this(false) { }
+        public DevicePicker(bool triggerOnly)
         {
             hasXInput = devices.Any(device => Gamepad.Slot(device.Path) >= 0);
             CreateHandle(new CreateParams { Caption = "Time Crisis 5 Identify Device", Parent = new IntPtr(-3) });
             for (int slot = 0; slot < lastButtons.Length; slot++) lastButtons[slot] = Gamepad.ReadButtons(slot);
-            try { Native.RegisterRawInput(Handle, false); }
+            TriggerOnly = triggerOnly;
+            try { Native.RegisterRawInput(Handle, triggerOnly); }
             catch { DestroyHandle(); throw; }
         }
 
@@ -98,6 +162,28 @@ namespace TC5LocalCoop
             RawInputHeader header;
             if (message.Msg == 0xFF && Selection == null && Native.ReadHeader(message.LParam, out header))
             {
+                if (TriggerOnly)
+                {
+                    if (header.dwType == RawInputDeviceType.RIM_TYPEMOUSE)
+                    {
+                        RawInputDataMouse mouse;
+                        if (Native.ReadMouse(message.LParam, out mouse))
+                            for (int i = 0; i < Trigger.MouseKeys.Length; ++i)
+                                if (((int)mouse.data.usButtonFlags & (1 << (i * 2))) != 0)
+                                    Selection = Trigger.Token(Trigger.Path(header.hDevice), Trigger.MouseKeys[i]);
+                    }
+                    else if (header.dwType == RawInputDeviceType.RIM_TYPEKEYBOARD)
+                    {
+                        Native.KeyboardPacket packet;
+                        uint size = (uint)Marshal.SizeOf(typeof(Native.KeyboardPacket));
+                        if (Native.GetRawInputData(message.LParam, RawInputUiCommand.RID_INPUT, out packet, ref size, Native.HeaderSize) != UInt32.MaxValue &&
+                            (packet.Flags & 1) == 0 && packet.Key > 6 && packet.Key < 255 && packet.Key != 27 &&
+                            packet.Key != 16 && packet.Key != 17 && packet.Key != 18)
+                            Selection = Trigger.Token(Trigger.Path(header.hDevice), packet.Key);
+                    }
+                    base.WndProc(ref message);
+                    return;
+                }
                 Device device = Array.Find(devices, item => item.Controller != null &&
                     (!hasXInput || !item.IsXInputMirror) && item.Controller.DeviceHandle == header.hDevice);
                 if (device != null)
@@ -121,6 +207,7 @@ namespace TC5LocalCoop
 
         public string ReadSelection()
         {
+            if (TriggerOnly) return Selection;
             for (int slot = 0; Selection == null && slot < lastButtons.Length; slot++)
             {
                 PadButton current = Gamepad.ReadButtons(slot);
@@ -344,6 +431,7 @@ namespace TC5LocalCoop
 
     public sealed class PlayerProfile
     {
+        public string TriggerToken { get; set; }
         public string DevicePath { get; set; }
         public int Sensitivity { get; set; }
         public bool AbsoluteToWindow { get; set; }
@@ -478,7 +566,8 @@ namespace TC5LocalCoop
             message = inputMessage;
             for (int action = 0; action < Actions.Length; action++)
             {
-                bindings.Add(ParseBinding(profile.Bindings[Actions[action]]), action);
+                if (action != 0 || String.IsNullOrEmpty(profile.TriggerToken))
+                    bindings.Add(ParseBinding(profile.Bindings[Actions[action]]), action);
                 if (PadSlot >= 0)
                     padBindings[action] = (PadButton)Enum.Parse(typeof(PadButton), profile.GamepadBindings[Actions[action]]);
             }
@@ -529,11 +618,21 @@ namespace TC5LocalCoop
             if (!padDown[action]) SetAction(action, true);
         }
 
+        private bool pairedDown;
+        internal void Fire(bool down)
+        {
+            if (pairedDown == down) return;
+            pairedDown = down;
+            if (down) FlushAim();
+            if (!padDown[0]) SetAction(0, down);
+        }
+
         internal void ReleaseAll()
         {
             foreach (int action in downKeys.Values)
                 if (!padDown[action]) SetAction(action, false);
             downKeys.Clear();
+            Fire(false);
             SetPadButtons(PadButton.None);
         }
 
@@ -564,7 +663,7 @@ namespace TC5LocalCoop
                 }
                 if (padDown[action] == down) continue;
                 padDown[action] = down;
-                if (!downKeys.ContainsValue(action)) SetAction(action, down);
+                if (!downKeys.ContainsValue(action) && (action != 0 || !pairedDown)) SetAction(action, down);
             }
         }
 
@@ -641,7 +740,24 @@ namespace TC5LocalCoop
 
     internal sealed class Router : NativeWindow, IDisposable
     {
-        private static readonly int[] MouseKeys = { 1, 2, 4, 5, 6 };
+        private static readonly int[] MouseKeys = Trigger.MouseKeys;
+        private readonly Dictionary<IntPtr, string> paths = new Dictionary<IntPtr, string>();
+        private bool RouteTrigger(IntPtr device, int key, bool down)
+        {
+            if (cabinets.Length != 2 || (String.IsNullOrEmpty(cabinets[0].Profile.TriggerToken) &&
+                String.IsNullOrEmpty(cabinets[1].Profile.TriggerToken))) return false;
+            string path;
+            if (!paths.TryGetValue(device, out path)) paths[device] = path = Trigger.Path(device);
+            string token = Trigger.Token(path, key);
+            if (token == null) return false;
+            foreach (var cabinet in cabinets)
+                if (String.Equals(cabinet.Profile.TriggerToken, token, StringComparison.OrdinalIgnoreCase))
+                {
+                    cabinet.Fire(down);
+                    return true;
+                }
+            return false;
+        }
         private readonly Cabinet[] cabinets;
         private readonly Timer timer = new Timer { Interval = 8 };
         private readonly HashSet<int> heldModifiers = new HashSet<int>();
@@ -686,6 +802,7 @@ namespace TC5LocalCoop
 
         private void RefreshDevices(bool requireBoth)
         {
+            paths.Clear();
             Device[] current = Device.Scan();
             foreach (var cabinet in cabinets)
             {
@@ -802,6 +919,7 @@ namespace TC5LocalCoop
             if (Native.GetRawInputData(handle, RawInputUiCommand.RID_INPUT, out packet, ref size, Native.HeaderSize) == UInt32.MaxValue) return;
             int key = packet.Key;
             bool down = (packet.Flags & 1) == 0;
+            if (RouteTrigger(packet.Header.hDevice, key, down)) return;
             int extended = (packet.Flags & 2) == 0 ? 0 : 1;
             if (key == 16) key = packet.MakeCode == 0x36 ? 161 : 160;
             if (key == 17) key = 162 + extended;
@@ -819,20 +937,32 @@ namespace TC5LocalCoop
             return String.IsNullOrEmpty(cabinet.Profile.DisplayId) ? primary : cabinet.Bounds;
         }
 
-        private void Mouse(Cabinet cabinet, IntPtr handle)
+        private void Mouse(Cabinet cabinet, IntPtr handle, IntPtr device)
         {
             RawInputDataMouse packet;
             if (!Native.ReadMouse(handle, out packet)) return;
             RawMouse mouse = packet.data;
-            bool relative = ((int)mouse.usFlags & 1) == 0;
-            // Virtual-desktop packets already include the monitor offset.
-            Rectangle area = ((int)mouse.usFlags & 2) != 0 ? desktop : SingleDisplayArea(cabinet);
-            cabinet.PointAt(mouse.lLastX, mouse.lLastY, area, relative);
+            HandleMousePacket(cabinet, device, mouse);
+        }
+
+        private void HandleMousePacket(Cabinet cabinet, IntPtr device, RawMouse mouse)
+        {
+            // A trigger-only interface has no aim cabinet. Never use the foreground
+            // cabinet as a substitute, even if Windows clipped the shared pointer.
+            if (cabinet != null)
+            {
+                bool relative = ((int)mouse.usFlags & 1) == 0;
+                Rectangle area = ((int)mouse.usFlags & 2) != 0 ? desktop : SingleDisplayArea(cabinet);
+                cabinet.PointAt(mouse.lLastX, mouse.lLastY, area, relative);
+            }
             int buttons = (int)mouse.usButtonFlags;
             for (int index = 0; index < MouseKeys.Length; index++)
             {
-                if ((buttons & (1 << (index * 2))) != 0) cabinet.Key(MouseKeys[index], Modifiers, true);
-                if ((buttons & (2 << (index * 2))) != 0) cabinet.Key(MouseKeys[index], Modifiers, false);
+                int key = MouseKeys[index];
+                if ((buttons & (1 << (index * 2))) != 0 && !RouteTrigger(device, key, true) && cabinet != null)
+                    cabinet.Key(key, Modifiers, true);
+                if ((buttons & (2 << (index * 2))) != 0 && !RouteTrigger(device, key, false) && cabinet != null)
+                    cabinet.Key(key, Modifiers, false);
             }
         }
 
@@ -855,18 +985,31 @@ namespace TC5LocalCoop
 
         protected override void WndProc(ref Message message)
         {
-            if (message.Msg == 0xFE) RefreshDevices(false);
+            if (message.Msg == 0xFE)
+            {
+                if (message.WParam.ToInt32() == 2)
+                    foreach (var cabinet in cabinets) cabinet.Fire(false);
+                RefreshDevices(false);
+            }
             if (message.Msg == 0xFF && ((routing && Native.GetForegroundWindow() == routedForeground) || UpdateStatus()))
             {
                 RawInputHeader header;
                 if (Native.ReadHeader(message.LParam, out header))
                 {
                     if (header.dwType == RawInputDeviceType.RIM_TYPEKEYBOARD) Keyboard(message.LParam);
+                    else if (header.dwType == RawInputDeviceType.RIM_TYPEMOUSE)
+                    {
+                        Cabinet owner = null;
+                        foreach (var candidate in cabinets)
+                            if (candidate.Device != null && candidate.Device.Controller != null &&
+                                candidate.Device.Controller.DeviceHandle == header.hDevice) { owner = candidate; break; }
+                        Mouse(owner, message.LParam, header.hDevice);
+                    }
                     else foreach (var cabinet in cabinets)
                     {
                         if (cabinet.Device == null || cabinet.Device.Controller == null || cabinet.Device.Controller.DeviceHandle != header.hDevice) continue;
-                        if (header.dwType == RawInputDeviceType.RIM_TYPEMOUSE) Mouse(cabinet, message.LParam);
-                        else LightGun(cabinet, message.LParam);
+
+                        LightGun(cabinet, message.LParam);
                         break;
                     }
                 }
