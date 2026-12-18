@@ -18,6 +18,7 @@ Find release notes, source archives, and SHA-256 checksums on the [latest releas
 
 - **Settings** is built into the launcher. **Play Arcade** starts the game with your saved settings, and **Save & Play** saves your changes and launches the game. Use a screenshot from your own installation as the launcher background by placing it at `LauncherAssets/stage-one.jpg`.
 - Windowed and fullscreen play at up to **4K**, with borderless fullscreen when using the vector crosshair. The game window takes focus at launch.
+- Choose **60** (default), **90**, **120**, **144 FPS** or **Unlimited** (experimental) under **Settings > Display & Graphics > Frame rate limit**. Both local players use the same limit. VSync and driver settings can cap the actual frame rate. Try 120 FPS with Low Latency enabled on a high-refresh display. If co-op stutters, lower the cap or render scale. Movies retain their original frame rate.
 - Enable **Low Latency** under **Settings > Display & Graphics** to keep the Unreal Engine 3 render thread closer to gameplay. This can make shots appear sooner. It is off by default. If frame pacing suffers, turn it off or lower your render scale. VSync stays independent.
 - Adjust 3D render scale, VSync, anisotropic filtering up to 16×, MSAA 2× or 4×, shadow quality, world and model detail, SSAO, bloom and light shafts, depth of field, and motion blur.
 - Compatibility fixes for the black 3D scene in Stage 1, Direct3D 9 fullscreen startup, aiming and selecting options in the arcade menus, and exiting the game.

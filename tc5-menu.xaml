@@ -380,6 +380,14 @@
                                 </StackPanel>
                             </Grid>
 
+                            <TextBlock Text="Frame rate limit:" FontWeight="Normal" Margin="0,4,0,0"/>
+                            <ComboBox x:Name="CmbFrameCap" ToolTip="Applies to solo and both local players. VSync can limit the actual frame rate.">
+                                <ComboBoxItem Content="60 FPS (default)" Tag="60"/>
+                                <ComboBoxItem Content="90 FPS" Tag="90"/>
+                                <ComboBoxItem Content="120 FPS" Tag="120"/>
+                                <ComboBoxItem Content="144 FPS" Tag="144"/>
+                                <ComboBoxItem Content="Unlimited (experimental)" Tag="0"/>
+                            </ComboBox>
                             <Grid Margin="0,2,0,2">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>

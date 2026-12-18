@@ -171,6 +171,7 @@ function Initialize-TC5SettingsView {
     $cmbRes = $settingsView.FindName('CmbResolution')
     $cmbRenderScale = $settingsView.FindName('CmbRenderScale')
     $chkFullscreen = $settingsView.FindName('ChkFullscreen')
+    $cmbFrameCap = $settingsView.FindName('CmbFrameCap')
     $chkVSync = $settingsView.FindName('ChkVSync')
     $chkLowLatency = $settingsView.FindName('ChkLowLatency')
     $cmbAF = $settingsView.FindName('CmbAnisotropy')
@@ -265,6 +266,7 @@ function Initialize-TC5SettingsView {
     Set-ComboByTag $cmbRes $settings.Resolution
     Set-ComboByTag $cmbRenderScale "$($settings.RenderScale)"
     $chkFullscreen.IsChecked = $settings.Fullscreen
+    Set-ComboByTag $cmbFrameCap "$($settings.FrameCap)"
     $chkVSync.IsChecked = $settings.VSync
     $chkLowLatency.IsChecked = $settings.LowLatency
     Set-ComboByTag $cmbAF "$($settings.Anisotropy)"
@@ -745,6 +747,7 @@ function Initialize-TC5SettingsView {
         return [ordered]@{
             Resolution       = Get-ComboTag $cmbRes
             Fullscreen       = [bool]$chkFullscreen.IsChecked
+            FrameCap         = [int](Get-ComboTag $cmbFrameCap)
             VSync            = [bool]$chkVSync.IsChecked
             LowLatency       = [bool]$chkLowLatency.IsChecked
             Anisotropy       = [int](Get-ComboTag $cmbAF)

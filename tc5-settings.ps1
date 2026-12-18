@@ -192,6 +192,7 @@ function Get-TC5Settings {
         Resolution = '1920x1080'
         Fullscreen = $true
         VSync = $true
+        FrameCap = 60
         LowLatency = $false
         Anisotropy = 16
         Antialiasing = 'Off'
@@ -245,6 +246,10 @@ function Get-TC5Settings {
         $value = $saved.PSObject.Properties[$key].Value
         $default = $settings[$key]
         if ($null -eq $value) { continue }
+        if ($key -eq 'FrameCap') {
+            if ($value -isnot [array] -and "$value" -match '^(0|60|90|120|144)$') { $settings.FrameCap = [int]$value }
+            continue
+        }
         if ($key -eq 'Bindings') {
             $settings.Bindings = Update-TC5LoadedBindings $default $value
         } elseif ($key -eq 'Gamepad') {
@@ -524,7 +529,16 @@ function Set-TC5EngineSettings($settings, [string]$GameRoot = $script:TC5Root, [
         $updated = Update-IniSectionKeys -Content $original -SectionName 'SystemSettings' -Keys $ueKeys
         Write-TC5File $userConfig ($encoding.GetBytes($updated))
     }
+    $cap = if ("$($settings.FrameCap)" -match '^(0|60|90|120|144)$') { [int]$settings.FrameCap } else { 60 }
+    $rateKeys = [ordered]@{
+        'bSmoothFrameRate' = if ($cap) { 'True' } else { 'False' }
+        'MaxSmoothedFrameRate' = if ($cap) { $cap } else { 144 }
+    }
     $windowKeys = [ordered]@{
+        'bUseVSync' = $ueKeys.UseVsync
+        'bLockToVsync' = $ueKeys.UseVsync
+        'bSmoothFrameRate' = $rateKeys.bSmoothFrameRate
+        'MaxSmoothedFrameRate' = $rateKeys.MaxSmoothedFrameRate
         'bBorderWindow' = if ((Get-TC5WindowMode $settings) -eq 'Borderless') { 'False' } else { 'True' }
     }
     $engineConfigs = @(
@@ -537,6 +551,11 @@ function Set-TC5EngineSettings($settings, [string]$GameRoot = $script:TC5Root, [
         $stamp = [IO.File]::GetLastWriteTimeUtc($engineConfig)
         $original = $encoding.GetString([IO.File]::ReadAllBytes($engineConfig))
         $updated = Update-IniSectionKeys -Content $original -SectionName 'SystemSettings' -Keys $windowKeys
+        # DefaultEngine inherits this section from BaseEngine on a fresh install.
+        if ($updated -notmatch '(?im)^\s*\[Engine\.Engine\]\s*$') {
+            $updated += "`r`n[Engine.Engine]`r`n"
+        }
+        $updated = Update-IniSectionKeys -Content $updated -SectionName 'Engine.Engine' -Keys $rateKeys
         Write-TC5File $engineConfig ($encoding.GetBytes($updated))
         [IO.File]::SetLastWriteTimeUtc($engineConfig, $stamp)
     }
