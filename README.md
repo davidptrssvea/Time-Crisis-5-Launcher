@@ -2,6 +2,18 @@
 
 The launcher and compatibility module run the existing 64-bit Windows version of Time Crisis 5. The package comes without game files, JConfig, or TeknoParrot.
 
+## Cabinet controls and practice in v1.0.22
+
+**Local co-op** — Under **Aim & Controls**, choose P1 and select **Shared keyboard 1**, then choose P2 and **Shared keyboard 2**. Set a distinct Shoot key for each player, or pair triggers. Aim starts with WASD and the arrow keys. You can remap all four directions. Give each player unique keys for the pedals, weapon, credit, Start and Skip. Skip defaults to F6 / F7 and asks the game to skip supported sequences. Some tutorials require you to perform an action.
+
+**USB pedals** — Use **Pair Left pedal** and **Pair Right pedal** for separate mouse or keyboard interfaces. **Reset pedals** restores the ordinary bindings. Use a single ordinary key or mouse button in your device software. Windows shortcuts can switch focus before the game sees them.
+
+**Video** — Side by side now covers the desktop behind both games with black. Fill can use desktops as small as 640 pixels wide. On separate displays the launcher keeps the 16:9 render size independent of each window. If black blocks appear, try **Game & System → Compatibility video**. Both players render at 1280 × 720 with MSAA, ambient occlusion, shadows and bloom turned off. This is a troubleshooting option.
+
+**CRT** — Set the Windows desktop to the desired supported resolution first. For solo or LAN with a matched Raw Input mouse or gamepad, turn on fullscreen and **CRT stretch to desktop**. This stretches a 720p image to the primary desktop, including 640 × 480, 800 × 480 and 800 × 600. For local co-op use **Fullscreen Split-Screen (Fill)**. The launcher leaves monitor timings unchanged.
+
+**Practice** — Under **Game & System** select infinite ammo, player damage protection, full magazines when weapons spawn, or 75% / 50% standard red shot speed. All are optional and off by default. Change settings from the pause menu with **Save & Restart**. These options apply to solo and local co-op only. Full magazines do not bypass story weapon locks. Scripted failures, special attacks and time limits may still apply.
+
 ## Updates and controls in v1.0.21
 
 - Choose **Check for updates** on the launcher home screen. It checks GitHub for the latest stable release, downloads a newer installer if available and checks its SHA-256 against the GitHub asset digest. Confirm to install in the current folder and restart. Setup needs internet access to prepare the input helper. With Direct Start enabled, open **Settings.bat** and return to the home screen.

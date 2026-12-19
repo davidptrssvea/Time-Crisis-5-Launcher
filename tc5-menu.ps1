@@ -203,6 +203,11 @@ function Initialize-TC5SettingsView {
     $cmbLocalDevice = $settingsView.FindName('CmbLocalDevice')
     $localSensitivity = $settingsView.FindName('LocalSensitivity')
     $localSensitivityLabel = $settingsView.FindName('LocalSensitivityLabel')
+    $aimBoxes = foreach ($direction in 'Up','Left','Down','Right') {
+        $box = $settingsView.FindName("Aim$direction")
+        $box.ItemsSource = @('Up','Left','Down','Right') + @(65..90 | ForEach-Object { [string][char]$_ }) + @('NumPadOne','NumPadTwo','NumPadThree','NumPadFour','NumPadFive','NumPadSix','NumPadSeven','NumPadEight','NumPadNine','NumPadZero')
+        $box
+    }
     $chkAbsoluteToWindow = $settingsView.FindName('ChkAbsoluteToWindow')
     $deviceStatus = $settingsView.FindName('LocalDeviceStatus')
     $pairTrigger = $settingsView.FindName('PairTrigger')
@@ -322,6 +327,10 @@ function Initialize-TC5SettingsView {
         }
         Set-ComboByTag $combo $selected
     }
+    foreach ($key in 'PracticeAmmo','PracticeLife','PracticeFull','CoopSafeVideo','CrtStretch') {
+        $settingsView.FindName($key).IsChecked = $settings[$key]
+    }
+    Set-ComboByTag ($settingsView.FindName('RedSpeed')) "$($settings.RedSpeed)"
     $chkFreePlay.IsChecked = $settings.FreePlay
     $chkRecoilOutput.IsChecked = $settings.RecoilOutput
     $chkDirectStart.IsChecked = $settings.DirectStart
@@ -406,7 +415,9 @@ function Initialize-TC5SettingsView {
         $localPad = $localEditor.Key -and (Get-ComboTag $cmbLocalDevice) -like 'XInput:*'
         $soloPad = -not $localEditor.Key -and (Get-ComboTag $cmbAimMode) -eq 'Gamepad'
         $localSensitivityLabel.Text = if ($localPad) { 'Stick sensitivity' } else { 'Mouse sensitivity' }
-        $chkAbsoluteToWindow.Visibility = if ($localPad) { 'Collapsed' } else { 'Visible' }
+        $useKeys = $localEditor.Key -and (Get-ComboTag $cmbLocalDevice) -like 'Keyboard:*'
+        $settingsView.FindName('KeyboardDirections').Visibility = if ($useKeys) { 'Visible' } else { 'Collapsed' }
+        $chkAbsoluteToWindow.Visibility = if ($localPad -or $useKeys) { 'Collapsed' } else { 'Visible' }
         $padPanel.Visibility = if ($localPad -or $soloPad) { 'Visible' } else { 'Collapsed' }
         $soloPadPanel.Visibility = if ($soloPad) { 'Visible' } else { 'Collapsed' }
         $padState.Profile = if ($localPad) { $localEditor.Players[$localEditor.Key] } elseif ($soloPad) { $settings.Gamepad } else { $null }
@@ -484,6 +495,7 @@ function Initialize-TC5SettingsView {
         $profile = $localEditor.Players[$localEditor.Key]
         $profile.DevicePath = Get-ComboTag $cmbLocalDevice
         $profile.Sensitivity = [int]$localSensitivity.Value
+        $profile.AimKeys = @($aimBoxes | ForEach-Object { $_.SelectedItem })
         $profile.AbsoluteToWindow = [bool]$chkAbsoluteToWindow.IsChecked
         $profile.Bindings = $bindingState.Values
     }
@@ -523,6 +535,7 @@ function Initialize-TC5SettingsView {
             $profile = $localEditor.Players[$Player]
             $bindingState.Values = $profile.Bindings
             $localSensitivity.Value = $profile.Sensitivity
+            for ($i=0; $i -lt 4; $i++) { $aimBoxes[$i].SelectedItem = $profile.AimKeys[$i] }
             $chkAbsoluteToWindow.IsChecked = $profile.AbsoluteToWindow
             Set-LocalDeviceChoices $profile.DevicePath
             Update-TriggerButtons
@@ -541,20 +554,38 @@ function Initialize-TC5SettingsView {
     function Update-TriggerButtons {
         $paired = $localEditor.Key -and $localEditor.Players[$localEditor.Key].TriggerToken
         $pairTrigger.Content = if ($paired) { 'Re-pair trigger' } else { 'Pair trigger' }
+        foreach ($side in 'Left','Right') {
+            $pair = $settingsView.FindName("Pair$side")
+            $pair.IsEnabled = !$localEditor.Picker
+            $pair.Content = if ($localEditor.Key -and $localEditor.Players[$localEditor.Key][$pair.Tag]) { "Re-pair $side" } else { "Pair $side pedal" }
+        }
+        $settingsView.FindName('ClearPedals').IsEnabled = !$localEditor.Picker
         $pairTrigger.IsEnabled = !$localEditor.Picker
         $clearTrigger.IsEnabled = $paired -and !$localEditor.Picker
     }
-    $pairTrigger.Add_Click({
+    $settingsView.FindName('ClearPedals').Add_Click({
+        $localEditor.Players[$localEditor.Key].LeftPedalToken = ''
+        $localEditor.Players[$localEditor.Key].RightPedalToken = ''
+        Update-TriggerButtons
+        $deviceStatus.Text = 'Using the normal pedal bindings.'
+    })
+    $pairTrigger.Tag = 'TriggerToken'
+    $pairAction = {
+        param($sender, $eventArgs)
+        $localEditor.PairTarget = [string]$sender.Tag
         try {
             Stop-BindingCapture
             $localEditor.Picker = [TC5LocalCoop.DevicePicker]::new($true)
             $localEditor.Started = [DateTime]::UtcNow
             $identifyButton.IsEnabled = $false
             Update-TriggerButtons
-            $deviceStatus.Text = "Pull the $($localEditor.Key) trigger now. Mouse buttons and keyboard keys supported. Esc cancels."
+            $deviceStatus.Text = "Press the $($localEditor.Key) button to pair now. Mouse buttons and keyboard keys supported. Esc cancels."
             $pickerTimer.Start()
         } catch { Stop-DevicePicker; Show-TC5Error $_ }
-    })
+    }
+    $pairTrigger.Add_Click($pairAction)
+    $settingsView.FindName('PairLeft').Add_Click($pairAction)
+    $settingsView.FindName('PairRight').Add_Click($pairAction)
     $clearTrigger.Add_Click({
         $localEditor.Players[$localEditor.Key].TriggerToken = ''
         Update-TriggerButtons
@@ -589,11 +620,16 @@ function Initialize-TC5SettingsView {
         $chosen = $localEditor.Picker.ReadSelection()
         if ($chosen -and $localEditor.Picker.TriggerOnly) {
             $other = if ($localEditor.Key -eq 'P1') { 'P2' } else { 'P1' }
-            if ($chosen -eq $localEditor.Players[$other].TriggerToken) {
-                Stop-DevicePicker "That trigger is paired with $other. Use a different device or button."
+            $inUse = foreach ($side in $other,$localEditor.Key) {
+                foreach ($field in 'TriggerToken','LeftPedalToken','RightPedalToken') {
+                    if (($side -ne $localEditor.Key -or $field -ne $localEditor.PairTarget) -and $localEditor.Players[$side][$field] -eq $chosen) { $true }
+                }
+            }
+            if ($inUse) {
+                Stop-DevicePicker "That button is already paired. Use a different device or button."
             } else {
-                $localEditor.Players[$localEditor.Key].TriggerToken = $chosen
-                Stop-DevicePicker "Trigger paired with $($localEditor.Key). Save to apply."
+                $localEditor.Players[$localEditor.Key][$localEditor.PairTarget] = $chosen
+                Stop-DevicePicker "Button paired with $($localEditor.Key). Save to apply."
             }
         } elseif ($chosen) {
             Refresh-LocalDevices
@@ -855,6 +891,12 @@ function Initialize-TC5SettingsView {
             HardMode         = [bool]$chkHardMode.IsChecked
             AttractVolume    = [int]$attractVolume.Value
             GameVolume       = [int]$gameVolume.Value
+            PracticeAmmo     = [bool]$settingsView.FindName('PracticeAmmo').IsChecked
+            PracticeLife     = [bool]$settingsView.FindName('PracticeLife').IsChecked
+            PracticeFull     = [bool]$settingsView.FindName('PracticeFull').IsChecked
+            CrtStretch       = [bool]$settingsView.FindName('CrtStretch').IsChecked
+            CoopSafeVideo    = [bool]$settingsView.FindName('CoopSafeVideo').IsChecked
+            RedSpeed         = [int](Get-ComboTag ($settingsView.FindName('RedSpeed')))
             FreePlay         = [bool]$chkFreePlay.IsChecked
             RecoilOutput     = [bool]$chkRecoilOutput.IsChecked
             DirectStart      = [bool]$chkDirectStart.IsChecked
@@ -883,6 +925,10 @@ function Initialize-TC5SettingsView {
         $gameMode = Get-ComboTag $cmbGameMode
         $localMode = $gameMode -eq 'LocalCoop'
         $cmbRes.IsEnabled = -not $localMode -and -not $chkFullscreen.IsChecked
+        $settingsView.FindName('CrtStretch').IsEnabled = !$localMode -and $chkFullscreen.IsChecked -and $aimMode -in 'RawDevice','Gamepad'
+        foreach ($opt in 'PracticeAmmo','PracticeLife','PracticeFull','RedSpeed') {
+            $settingsView.FindName($opt).IsEnabled = $gameMode -in 'Solo','LocalCoop'
+        }
         $chkFullscreen.IsEnabled = -not $localMode
         $settingsView.FindName('FullscreenHint').Text = if ($localMode) {
             'Choose the local co-op layout and displays under Game & System.'

@@ -109,6 +109,8 @@ namespace TC5LocalCoop
                 if (Gamepad.Read(slot, out state))
                     devices.Add(new Device { Path = Gamepad.Path(slot), Label = "Gamepad " + (slot + 1) + " (XInput)" });
             }
+            for (int i = 1; i <= 2; i++)
+                devices.Add(new Device { Path = "Keyboard:" + i, Label = "Shared keyboard " + i });
             return devices.ToArray();
         }
     }
@@ -295,7 +297,7 @@ namespace TC5LocalCoop
                 Rectangle workArea = fullscreenFit ? Screen.PrimaryScreen.Bounds : Screen.PrimaryScreen.WorkingArea;
                 int width = Math.Min(1920, Math.Min(workArea.Width / 2, workArea.Height * 16 / 9));
                 width -= width % 16;
-                if (width < 640) throw new InvalidOperationException("Local co-op needs a desktop at least 1280 pixels wide.");
+                if (width < 320) throw new InvalidOperationException("Local co-op needs a desktop at least 640 pixels wide.");
                 int height = width * 9 / 16;
                 int left = workArea.Left + (workArea.Width - 2 * width) / 2;
                 int top = workArea.Top + (workArea.Height - height) / 2;
@@ -309,12 +311,19 @@ namespace TC5LocalCoop
         public static Rectangle[] GetFillBounds(Rectangle screen)
         {
             int half = screen.Width / 2;
-            if (half < 640 || screen.Height < 1)
-                throw new InvalidOperationException("Local co-op needs a desktop at least 1280 pixels wide.");
+            if (half < 320 || screen.Height < 1)
+                throw new InvalidOperationException("Local co-op needs a desktop at least 640 pixels wide.");
             return new[] {
                 new Rectangle(screen.Left, screen.Top, half, screen.Height),
                 new Rectangle(screen.Left + half, screen.Top, screen.Width - half, screen.Height)
             };
+        }
+
+        public static void StretchToDesktop(IntPtr window)
+        {
+            IntPtr previous = Native.SetThreadDpiAwarenessContext(new IntPtr(-4));
+            try { PlaceCabinet(window, Screen.PrimaryScreen.Bounds); }
+            finally { if (previous != IntPtr.Zero) Native.SetThreadDpiAwarenessContext(previous); }
         }
 
         internal static void PlaceCabinet(IntPtr window, Rectangle bounds)
@@ -432,9 +441,12 @@ namespace TC5LocalCoop
 
     public sealed class PlayerProfile
     {
+        public string LeftPedalToken { get; set; }
+        public string RightPedalToken { get; set; }
         public string TriggerToken { get; set; }
         public string DevicePath { get; set; }
         public int Sensitivity { get; set; }
+        public string[] AimKeys { get; set; }
         public bool AbsoluteToWindow { get; set; }
         public string DisplayId { get; set; }
         public Dictionary<string, string> Bindings { get; set; }
@@ -526,7 +538,7 @@ namespace TC5LocalCoop
 
     internal sealed class Cabinet
     {
-        internal static readonly string[] Actions = { "Fire", "LeftPedal", "RightPedal", "Weapon", "Credit", "Crosshair", "Quit", "Start" };
+        internal static readonly string[] Actions = { "Fire", "LeftPedal", "RightPedal", "Weapon", "Credit", "Crosshair", "Quit", "Start", "Skip" };
         private const int ToggleSight = 5;
         private const double PadSightHoldSeconds = 0.65;
         internal readonly IntPtr Window;
@@ -566,13 +578,15 @@ namespace TC5LocalCoop
             Window = window;
             Profile = profile;
             PadSlot = Gamepad.Slot(profile.DevicePath);
+            if (profile.DevicePath != null && profile.DevicePath.StartsWith("Keyboard:"))
+                aimKeys = profile.AimKeys.Select(ParseBinding).ToArray();
             UsesVectorSight = String.IsNullOrEmpty(profile.SightMode) || profile.SightMode == "HD4K";
             message = inputMessage;
             for (int action = 0; action < Actions.Length; action++)
             {
-                if (action != 0 || String.IsNullOrEmpty(profile.TriggerToken))
+                if (action > 2 || String.IsNullOrEmpty(PairToken(action)))
                     bindings.Add(ParseBinding(profile.Bindings[Actions[action]]), action);
-                if (PadSlot >= 0 && Actions[action] != "Start")
+                if (PadSlot >= 0 && Actions[action] != "Start" && Actions[action] != "Skip")
                     padBindings[action] = (PadButton)Enum.Parse(typeof(PadButton), profile.GamepadBindings[Actions[action]]);
             }
         }
@@ -606,15 +620,38 @@ namespace TC5LocalCoop
             Native.PostMessage(Window, message, new UIntPtr(operation), data);
         }
 
+        private readonly int[] aimKeys;
+        private readonly bool[] aiming = new bool[4];
+
+        internal void PollKeyboard(double seconds)
+        {
+            if (aimKeys == null) return;
+            int dx = (aiming[3] ? 1 : 0) - (aiming[1] ? 1 : 0);
+            int dy = (aiming[2] ? 1 : 0) - (aiming[0] ? 1 : 0);
+            if (dx == 0 && dy == 0) return;
+            double step = seconds * Profile.Sensitivity / 100.0;
+            x = Clamp(x + dx * step);
+            y = Clamp(y + dy * step);
+            UpdateAim();
+        }
+
         internal void Key(int key, int modifiers, bool down)
         {
             int action;
             if (!down)
             {
+                if (aimKeys != null) {
+                    int index = Array.IndexOf(aimKeys, key);
+                    if (index >= 0) aiming[index] = false;
+                }
                 if (!downKeys.TryGetValue(key, out action)) return;
                 downKeys.Remove(key);
                 if (!padDown[action]) SetAction(action, false);
                 return;
+            }
+            if (aimKeys != null && modifiers == 0) {
+                int index = Array.IndexOf(aimKeys, key);
+                if (index >= 0) { aiming[index] = true; return; }
             }
             if (downKeys.ContainsKey(key) || !bindings.TryGetValue(key | (modifiers << 8), out action)) return;
             FlushAim();
@@ -622,21 +659,30 @@ namespace TC5LocalCoop
             if (!padDown[action]) SetAction(action, true);
         }
 
-        private bool pairedDown;
+        internal string PairToken(int action)
+        {
+            return action == 0 ? Profile.TriggerToken : action == 1 ? Profile.LeftPedalToken : Profile.RightPedalToken;
+        }
+        private readonly bool[] paired = new bool[3];
+        internal void PairButton(int action, bool down)
+        {
+            if (paired[action] == down) return;
+            paired[action] = down;
+            if (down) FlushAim();
+            if (!padDown[action]) SetAction(action, down);
+        }
         internal void Fire(bool down)
         {
-            if (pairedDown == down) return;
-            pairedDown = down;
-            if (down) FlushAim();
-            if (!padDown[0]) SetAction(0, down);
+            PairButton(0, down);
         }
 
         internal void ReleaseAll()
         {
             foreach (int action in downKeys.Values)
                 if (!padDown[action]) SetAction(action, false);
+            Array.Clear(aiming, 0, aiming.Length);
             downKeys.Clear();
-            Fire(false);
+            for (int i = 0; i < paired.Length; i++) PairButton(i, false);
             SetPadButtons(PadButton.None);
         }
 
@@ -670,7 +716,7 @@ namespace TC5LocalCoop
                 }
                 if (padDown[action] == down) continue;
                 padDown[action] = down;
-                if (!downKeys.ContainsValue(action) && (action != 0 || !pairedDown)) SetAction(action, down);
+                if (!downKeys.ContainsValue(action) && (action >= paired.Length || !paired[action])) SetAction(action, down);
             }
         }
 
@@ -751,16 +797,21 @@ namespace TC5LocalCoop
         private readonly Dictionary<IntPtr, string> paths = new Dictionary<IntPtr, string>();
         private bool RouteTrigger(IntPtr device, int key, bool down)
         {
-            if (cabinets.Length != 2 || (String.IsNullOrEmpty(cabinets[0].Profile.TriggerToken) &&
-                String.IsNullOrEmpty(cabinets[1].Profile.TriggerToken))) return false;
+            if (cabinets.Length != 2) return false;
+            bool assigned = false;
+            foreach (var cabinet in cabinets)
+                for (int i = 0; i < 3; i++)
+                    if (!String.IsNullOrEmpty(cabinet.PairToken(i))) assigned = true;
+            if (!assigned) return false;
             string path;
             if (!paths.TryGetValue(device, out path)) paths[device] = path = Trigger.Path(device);
             string token = Trigger.Token(path, key);
             if (token == null) return false;
             foreach (var cabinet in cabinets)
-                if (String.Equals(cabinet.Profile.TriggerToken, token, StringComparison.OrdinalIgnoreCase))
+                for (int action = 0; action < 3; action++)
+                if (String.Equals(cabinet.PairToken(action), token, StringComparison.OrdinalIgnoreCase))
                 {
-                    cabinet.Fire(down);
+                    cabinet.PairButton(action, down);
                     return true;
                 }
             return false;
@@ -792,7 +843,7 @@ namespace TC5LocalCoop
                 layout = separate
                     ? Desktop.GetFullscreenBounds(profiles[0].DisplayId, profiles[1].DisplayId)
                     : fill ? Desktop.GetFillBounds(Screen.PrimaryScreen.Bounds) : Desktop.GetCabinetBounds(fit);
-                if (fit)
+                if (!separate && !fill)
                     background = new CabinetBackground(Screen.PrimaryScreen.Bounds, layout,
                         Environment.GetEnvironmentVariable("TC5_SPLIT_BACKGROUND"));
             }
@@ -893,6 +944,7 @@ namespace TC5LocalCoop
             {
                 Cabinet cabinet = cabinets[index];
                 cabinet.Bounds = Native.ClientBounds(cabinet.Window);
+                cabinet.PollKeyboard(seconds);
                 cabinet.PollGamepad(now, seconds);
                 cabinet.FlushAim();
                 if (cabinet.UsesVectorSight && cabinet.SightVisible && cabinet.Bounds.Width > 0)
@@ -1010,7 +1062,7 @@ namespace TC5LocalCoop
             if (message.Msg == 0xFE)
             {
                 if (message.WParam.ToInt32() == 2)
-                    foreach (var cabinet in cabinets) cabinet.Fire(false);
+                    foreach (var cabinet in cabinets) cabinet.ReleaseAll();
                 RefreshDevices(false);
             }
             if (message.Msg == 0xFF && ((routing && Native.GetForegroundWindow() == routedForeground) || UpdateStatus()))

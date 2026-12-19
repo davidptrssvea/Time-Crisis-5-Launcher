@@ -4,6 +4,7 @@ $script:TC5GamePath = Join-Path $script:TC5Root 'TC5\Binaries\Win64\TimeCrisisGa
 $script:TC5LogPath = Join-Path $script:TC5Root 'Logs\latest-run.log'
 $script:TC5GameHash = 'B2AC73E07C4A731EB50F4B09AA65269FF2642A3167FEC0455FCFD7EC46BBF173'
 $script:TC5Choices = @{
+    RedSpeed = @(100, 75, 50)
     RenderScale = @(75, 85, 100)
     Antialiasing = @('Off', 'MSAA2', 'MSAA4')
     Anisotropy = @(1, 2, 4, 8, 16)
@@ -33,6 +34,7 @@ $script:TC5Actions = [ordered]@{
     Crosshair  = @{ Default = 'Shift+H'; Command = 'ToggleCrosshair' }
     Quit       = @{ Default = 'Ctrl+Q'; Command = 'quit' }
     Start      = @{ Default = 'One'; Command = 'DebugToggleOnline'; Hold = $true }
+    Skip       = @{ Default = 'F6'; Command = 'SkipHeliTutorial 0 | GunButtonPressed'; Hold = $true }
 }
 
 $script:TC5GamepadButtons = [ordered]@{
@@ -114,7 +116,7 @@ function Assert-TC5GamepadProfile($Profile) {
 function Get-TC5RoutedBindings {
     [ordered]@{
         Fire = 'LeftMouseButton'; LeftPedal = 'T'; RightPedal = 'Y'; Weapon = 'O'
-        Credit = 'B'; Crosshair = 'H'; Quit = 'Q'; Start = 'V'
+        Credit = 'B'; Crosshair = 'H'; Quit = 'Q'; Start = 'V'; Skip = 'J'
     }
 }
 
@@ -134,13 +136,17 @@ function Get-TC5LocalDefaults([string]$Player) {
         $bindings.Weapon = 'I'
         $bindings.Credit = 'P'
         $bindings.Start = 'Two'
+        $bindings.Skip = 'F7'
         $bindings.Crosshair = 'Shift+K'
         $bindings.Quit = 'Ctrl+W'
     }
     $profile = Get-TC5DefaultGamepad
     $profile.DevicePath = ''
     $profile.TriggerToken = ''
+    $profile.LeftPedalToken = ''
+    $profile.RightPedalToken = ''
     $profile.AbsoluteToWindow = $false
+    $profile.AimKeys = if ($Player -eq 'P2') { @('Up','Left','Down','Right') } else { @('W','A','S','D') }
     $profile.Bindings = $bindings
     return $profile
 }
@@ -153,7 +159,7 @@ function Update-TC5LoadedBindings($Default, $Saved) {
         if ($key -match '^(NumPad)?([0-9])$') {
             $key = $Matches[1] + @('Zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine')[[int]$Matches[2]]
         }
-        if ($action -eq 'Start' -and !$key -and $Default.Start -in $loaded.Values) {
+        if ($action -in 'Start','Skip' -and !$key -and $Default[$action] -in $loaded.Values) {
             $key = @('F2','F3','F4','F5','F6','F7','F11','Insert') | Where-Object { $_ -notin $loaded.Values } | Select-Object -First 1
         }
         $loaded[$action] = if ($key -is [string] -and (Test-TC5Binding $action $key)) { $key } else { $Default[$action] }
@@ -238,6 +244,12 @@ function Get-TC5Settings {
         SindenContrast = $true
         HideAim = $false
         FreePlay = $false
+        PracticeAmmo = $false
+        PracticeLife = $false
+        PracticeFull = $false
+        RedSpeed = 100
+        CoopSafeVideo = $false
+        CrtStretch = $false
         RecoilOutput = $false
         DirectStart = $false
         PauseKey = 'Escape'
@@ -278,7 +290,15 @@ function Get-TC5Settings {
                 if ($savedProfile.TriggerToken -is [string] -and $savedProfile.TriggerToken -match '^\d{1,3}:.{1,1024}$') {
                     $profile.TriggerToken = $savedProfile.TriggerToken
                 }
+                foreach ($token in 'LeftPedalToken','RightPedalToken') {
+                    if ($savedProfile.$token -is [string] -and $savedProfile.$token -match '^\d{1,3}:.{1,1024}$') {
+                        $profile[$token] = $savedProfile.$token
+                    }
+                }
                 if ($savedProfile.AbsoluteToWindow -is [bool]) { $profile.AbsoluteToWindow = $savedProfile.AbsoluteToWindow }
+                if ($savedProfile.AimKeys.Count -eq 4 -and !@($savedProfile.AimKeys | Where-Object { $_ -cnotmatch '^(?:[A-Z]|Up|Left|Down|Right|NumPad(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Zero))$' }).Count) {
+                    $profile.AimKeys = @($savedProfile.AimKeys)
+                }
                 Update-TC5LoadedGamepad $profile $savedProfile
                 $profile.Bindings = Update-TC5LoadedBindings $profile.Bindings $savedProfile.Bindings
             }
@@ -317,13 +337,15 @@ function Get-TC5Settings {
         }
     }
 
-    # Adding Start must not steal an existing key from the other cabinet.
+    # Adding Start or Skip must not steal an existing key from the other cabinet.
     $allKeys = @($settings.LocalPlayers.P1.Bindings.Values) + @($settings.LocalPlayers.P2.Bindings.Values)
     foreach ($side in 'P1','P2') {
         $map = $settings.LocalPlayers[$side].Bindings
-        if (!$saved.LocalPlayers.$side.Bindings.Start -and @($allKeys | Where-Object { $_ -eq $map.Start }).Count -gt 1) {
-            $map.Start = @('F2','F3','F4','F5','F6','F7','F11','Insert','Home','End','PageUp','PageDown','NumPadOne','NumPadTwo','NumPadThree','NumPadFour') | Where-Object { $_ -notin $allKeys } | Select-Object -First 1
-            $allKeys += $map.Start
+        foreach ($extra in 'Start','Skip') {
+        if (!$saved.LocalPlayers.$side.Bindings.$extra -and @($allKeys | Where-Object { $_ -eq $map[$extra] }).Count -gt 1) {
+            $map[$extra] = @('F2','F3','F4','F5','F6','F7','F11','Insert','Home','End','PageUp','PageDown','NumPadOne','NumPadTwo','NumPadThree','NumPadFour') | Where-Object { $_ -notin $allKeys } | Select-Object -First 1
+            $allKeys += $map[$extra]
+        }
         }
     }
     if ($null -eq $saved.Anisotropy) {
@@ -877,6 +899,20 @@ function Set-TC5BorderEnvironment($Start, $Settings) {
     $Start.EnvironmentVariables['TC5_SINDEN_CONTRAST'] = if ($Settings.SindenContrast) { '1' } else { '0' }
 }
 
+function Set-TC5PracticeEnvironment($Start, $Settings) {
+    foreach ($option in 'Ammo','Life','Full') {
+        $key = 'TC5_PRACTICE_' + $option.ToUpperInvariant()
+        $Start.EnvironmentVariables.Remove($key)
+        if ($Settings.GameMode -in 'Solo','LocalCoop' -and $Settings["Practice$option"]) {
+            $Start.EnvironmentVariables[$key] = '1'
+        }
+    }
+    $Start.EnvironmentVariables.Remove('TC5_RED_SPEED')
+    if ($Settings.GameMode -in 'Solo','LocalCoop' -and $Settings.RedSpeed -in 50,75) {
+        $Start.EnvironmentVariables['TC5_RED_SPEED'] = [string]$Settings.RedSpeed
+    }
+}
+
 function Set-TC5AudioEnvironment($Start, $Settings) {
     $Start.EnvironmentVariables['TC5_ATTRACT_VOLUME'] = [string]$Settings.AttractVolume
     $Start.EnvironmentVariables['TC5_GAME_VOLUME'] = [string]$Settings.GameVolume
@@ -958,6 +994,12 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
             $engineSettings.Bindings = Get-TC5RoutedBindings
         }
         $engineSettings = Resolve-TC5DisplaySettings $engineSettings
+        $crt = $settings.CrtStretch -and $settings.Fullscreen -and $routed
+        if ($crt) {
+            $engineSettings.Resolution = '1280x720'
+            $engineSettings.Fullscreen = $false
+            $windowMode = 'Windowed'
+        }
         Set-TC5EngineSettings $engineSettings
         $width, $height = $engineSettings.Resolution.Split('x')
         $displayArg = if ($windowMode -eq 'Fullscreen') { '-Fullscreen' } else { '-Windowed' }
@@ -968,10 +1010,15 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         $start.UseShellExecute = $false
         $start.EnvironmentVariables['OPENSSL_CONF'] = $sslCnf
         $start.EnvironmentVariables['__COMPAT_LAYER'] = 'WIN8RTM HIGHDPIAWARE'
+        if ($crt) {
+            $start.EnvironmentVariables['TC5_SPLIT_FILL'] = '1'
+            $start.EnvironmentVariables['TC5_FILL_VIEWPORT'] = $engineSettings.Resolution
+        }
         $start.EnvironmentVariables['TC5_MOUSE_COMPAT'] = if ($settings.AimMode -eq 'Cursor') { '1' } else { '0' }
         $start.EnvironmentVariables['TC5_GAMEPAD'] = if ($routed) { '1' } else { '0' }
         $start.EnvironmentVariables['TC5_PAUSE_KEY'] = [string]$script:TC5PauseKeys[$settings.PauseKey]
         Set-TC5BorderEnvironment $start $settings
+        Set-TC5PracticeEnvironment $start $settings
         Set-TC5AudioEnvironment $start $settings
         $start.EnvironmentVariables['TC5_HIDE_AIM'] = if ($settings.HideAim) { '1' } else { '0' }
         $start.EnvironmentVariables['TC5_FREE_PLAY'] = if ($settings.FreePlay) { '1' } else { '0' }
@@ -1045,6 +1092,10 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
                 if ($inputProcess.HasExited -or $game.HasExited) { throw "Input router startup stopped. Check $routerError." }
                 if ($timer.Elapsed.TotalSeconds -ge 15) { throw 'Input router did not attach to the game window.' }
                 Start-Sleep -Milliseconds 100
+            }
+            if ($crt) {
+                [TC5LocalCoop.Desktop]::StretchToDesktop($gameWindow)
+                Write-TC5Log 'CRT stretch to primary desktop enabled.'
             }
             $kind = if ($rawMouse) { 'Raw Input mouse' } else { 'Gamepad' }
             Write-TC5Log "$kind attached. Single input source. Sensitivity: $($profile.Sensitivity)%."

@@ -8,7 +8,7 @@ namespace TC5LocalGame
     constexpr wchar_t ReadyProperty[] = L"TimeCrisis5.LocalCoop.Ready.v1";
     constexpr wchar_t InputProperty[] = L"TimeCrisis5.LocalCoop.Event.v1";
     constexpr WPARAM Attach = 1, Aim = 2, Press = 0x100, Release = 0x200;
-    constexpr UINT Actions[] = { VK_LBUTTON, 'T', 'Y', 'O', 'B', 'H', 'Q', 'V' };
+    constexpr UINT Actions[] = { VK_LBUTTON, 'T', 'Y', 'O', 'B', 'H', 'Q', 'V', 'J' };
 
     inline HWND viewport;
     inline SIZE fillSize{};
@@ -238,7 +238,7 @@ namespace TC5LocalGame
             if (!viewport && message->wParam == Attach && message->hwnd) {
                 viewport = message->hwnd;
                 wchar_t mode[2]{};
-                if (GetEnvironmentVariableW(L"TC5_BORDERLESS", mode, 2) == 1 && mode[0] == L'1')
+                if (GetEnvironmentVariableW(L"TC5_LOCAL_COOP", mode, 2) == 1 && mode[0] == L'1')
                     ReadDisplayRect();
                 wchar_t fill[2]{};
                 if (GetEnvironmentVariableW(L"TC5_SPLIT_FILL", fill, 2) == 1 && fill[0] == L'1') {

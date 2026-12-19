@@ -64,6 +64,13 @@ function Assert-TC5LocalProfiles($Players, [switch]$ForLaunch) {
         throw 'Both players have the same trigger. Pair each gun separately or clear the override.'
     }
     $keyboard = @{}
+    $pairs = @(foreach ($side in 'P1','P2') {
+        foreach ($token in 'LeftPedalToken','RightPedalToken','TriggerToken') {
+            if ($Players[$side][$token]) { $Players[$side][$token] }
+        }
+    }
+    )
+    if (@($pairs | Sort-Object -Unique).Count -ne $pairs.Count) { throw 'Each paired pedal and trigger needs its own device button.' }
     $selected = @{}
     foreach ($side in 'P1', 'P2') {
         $profile = $Players[$side]
@@ -76,6 +83,15 @@ function Assert-TC5LocalProfiles($Players, [switch]$ForLaunch) {
             if ($binding -match 'MouseButton2?$') { continue }
             if ($keyboard.ContainsKey($binding)) { throw "The keyboard binding $binding is shared. Choose a different key for $side $action." }
             $keyboard[$binding] = $side
+        }
+        if ($profile.DevicePath -like 'Keyboard:*') {
+            if (!$profile.TriggerToken -and $profile.Bindings.Fire -match 'MouseButton') {
+                throw "Assign a keyboard Shoot key or pair a trigger for $side."
+            }
+            foreach ($key in $profile.AimKeys) {
+                if (!$key -or $keyboard.ContainsKey($key)) { throw "$side needs a unique aim key for each direction. Check $key." }
+                $keyboard[$key] = $side
+            }
         }
         if ($profile.DevicePath) {
             if ($profile.DevicePath -like 'XInput:*') { Assert-TC5GamepadProfile $profile }
@@ -186,6 +202,24 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             $bounds = $layout[$side - 1]
             $width = $bounds.Width
             $height = $bounds.Height
+            # Keep UE3 and routed shots in the same fixed 16:9 coordinates.
+            # Only D3D presentation stretches the image to the monitor.
+            $smallScreen = $width -lt 640
+            if ($smallScreen -and !$Settings.CoopSafeVideo) {
+                $width = 640
+                $height = 360
+            } elseif ($Settings.CoopSafeVideo) {
+                $width = 1280
+                $height = 720
+                $cabinetSettings.Antialiasing = 'Off'
+                $cabinetSettings.AmbientOcclusion = $false
+                $cabinetSettings.RenderScale = 100
+                $cabinetSettings.Bloom = $false
+                $cabinetSettings.ShadowQuality = 'Off'
+            } elseif ($separate) {
+                $width = [Math]::Max(640, [Math]::Min($width - ($width % 16), [int][Math]::Floor($height / 9) * 16))
+                $height = [int]($width * 9 / 16)
+            }
             $cabinetSettings.Resolution = "${width}x${height}"
             $cabinet = Join-Path $localRoot "Player$side"
             New-TC5LocalCabinet $cabinet $cabinetSettings
@@ -199,18 +233,19 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             $start.EnvironmentVariables['OPENSSL_CONF'] = Join-Path $cabinet 'openssl.cnf'
             $start.EnvironmentVariables['__COMPAT_LAYER'] = 'WIN8RTM HIGHDPIAWARE'
             $start.EnvironmentVariables['TC5_LOCAL_COOP'] = '1'
-            $start.EnvironmentVariables['TC5_SPLIT_FILL'] = if ($fill) { '1' } else { '0' }
-            if ($fill) { $start.EnvironmentVariables['TC5_FILL_VIEWPORT'] = $cabinetSettings.Resolution }
+            $start.EnvironmentVariables['TC5_SPLIT_FILL'] = if ($smallScreen -or $fill -or $separate -or $Settings.CoopSafeVideo) { '1' } else { '0' }
+            if ($smallScreen -or $fill -or $separate -or $Settings.CoopSafeVideo) { $start.EnvironmentVariables['TC5_FILL_VIEWPORT'] = $cabinetSettings.Resolution }
             if ($separate) {
-                $start.EnvironmentVariables['TC5_DISPLAY_RECT'] = "$($bounds.X),$($bounds.Y),$width,$height"
+                $start.EnvironmentVariables['TC5_DISPLAY_RECT'] = "$($bounds.X),$($bounds.Y),$($bounds.Width),$($bounds.Height)"
             }
             $start.EnvironmentVariables['TC5_PAUSE_KEY'] = [string]$script:TC5PauseKeys[$settings.PauseKey]
             Set-TC5BorderEnvironment $start $Settings
+            Set-TC5PracticeEnvironment $start $Settings
             Set-TC5AudioEnvironment $start $Settings
             $start.EnvironmentVariables['TC5_AUDIO_DEVICE'] = [string]$Settings["LocalAudioP$side"]
             $start.EnvironmentVariables['TC5_HIDE_AIM'] = if ($Settings.HideAim) { '1' } else { '0' }
             $start.EnvironmentVariables['TC5_FREE_PLAY'] = if ($Settings.FreePlay) { '1' } else { '0' }
-            $start.EnvironmentVariables['TC5_BORDERLESS'] = if ($separate) { '1' } else { '0' }
+            $start.EnvironmentVariables['TC5_BORDERLESS'] = '0'
             $start.EnvironmentVariables['TC5_MOUSE_COMPAT'] = '0'
             $start.EnvironmentVariables['TC5_HARD_MODE'] = if ($Settings.HardMode) { '1' } else { '0' }
             $start.EnvironmentVariables['TC5_ARCADE_DIFFICULTY'] = [string]([Array]::IndexOf($script:TC5Choices.Difficulty, $Settings.Difficulty) - 1)
@@ -221,7 +256,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             $games.Add($game)
             $window = Wait-TC5CabinetWindow $game
             $windows += $window
-            Write-TC5Log "Local co-op P$side started with PID $($game.Id). Window $bounds."
+            Write-TC5Log "Local co-op P$side started with PID $($game.Id). Window $bounds. Render $($cabinetSettings.Resolution). Safe video: $($Settings.CoopSafeVideo)."
         }
 
         if ($Settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput ($games.ToArray()) }

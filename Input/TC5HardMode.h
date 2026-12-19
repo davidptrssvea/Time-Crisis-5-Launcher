@@ -1,6 +1,7 @@
 #pragma once
 
 #include "TC5HardModeScript.h"
+#include "TC5Practice.h"
 #include "TC5FreePlay.h"
 #include "TC5PedalStart.h"
 
@@ -90,6 +91,7 @@ namespace TC5HardMode
         if (!succeeded || (flags & 15) != 2 || outputSize != 0x20000) return succeeded;
 
         auto* block = static_cast<unsigned char*>(output);
+        TC5Practice::Apply(block);
         if (freePlay) TC5FreePlay::Apply(block);
         ApplyCreditStart(block);
         TC5PedalStart::Apply(block);
