@@ -281,6 +281,15 @@ function Initialize-TC5SettingsView {
     $chkMotionBlur.IsChecked = $settings.MotionBlur
     Set-ComboByTag $cmbAimMode $settings.AimMode
     $mouseSensitivity.Value = $settings.MouseSensitivity
+    $chkSinden = $settingsView.FindName('ChkSinden')
+    $sindenOptions = $settingsView.FindName('SindenOptions')
+    $cmbSindenWidth = $settingsView.FindName('CmbSindenWidth')
+    $chkSindenContrast = $settingsView.FindName('ChkSindenContrast')
+    $chkSinden.IsChecked = $settings.SindenBorder
+    $sindenOptions.IsEnabled = [bool]$chkSinden.IsChecked
+    $chkSinden.Add_Click({ $sindenOptions.IsEnabled = [bool]$chkSinden.IsChecked })
+    Set-ComboByTag $cmbSindenWidth "$($settings.SindenWidth)"
+    $chkSindenContrast.IsChecked = $settings.SindenContrast
     $chkHideAim.IsChecked = $settings.HideAim
     Set-ComboByTag $cmbCrosshairMode $settings.CrosshairMode
     Set-ComboByTag $cmbCrosshairStyle $settings.CrosshairStyle
@@ -824,6 +833,9 @@ function Initialize-TC5SettingsView {
             AimMode           = Get-ComboTag $cmbAimMode
             Gamepad           = $settings.Gamepad
             MouseSensitivity  = [int]$mouseSensitivity.Value
+            SindenBorder     = [bool]$chkSinden.IsChecked
+            SindenWidth      = [int](Get-ComboTag $cmbSindenWidth)
+            SindenContrast   = [bool]$chkSindenContrast.IsChecked
             HideAim          = [bool]$chkHideAim.IsChecked
             CrosshairMode    = Get-ComboTag $cmbCrosshairMode
             CrosshairStyle   = Get-ComboTag $cmbCrosshairStyle

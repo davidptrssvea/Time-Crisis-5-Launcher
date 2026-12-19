@@ -482,6 +482,19 @@
                         <StackPanel>
                             <CheckBox x:Name="ChkHideAim" Content="Hide cursor and crosshairs during play" Margin="0,0,0,8"
                                       ToolTip="Applies to both players. Your selected crosshair styles are preserved."/>
+                            <CheckBox x:Name="ChkSinden" Content="Sinden Border"
+                                      ToolTip="Draw a separate white tracking border for each player."/>
+                            <StackPanel x:Name="SindenOptions" Margin="16,2,0,8">
+                                <TextBlock Text="Border thickness (% of the shorter side)" FontWeight="Normal"/>
+                                <ComboBox x:Name="CmbSindenWidth" AutomationProperties.Name="Sinden border thickness">
+                                    <ComboBoxItem Content="1%" Tag="1"/>
+                                    <ComboBoxItem Content="2% (default)" Tag="2"/>
+                                    <ComboBoxItem Content="3%" Tag="3"/>
+                                    <ComboBoxItem Content="4%" Tag="4"/>
+                                    <ComboBoxItem Content="5%" Tag="5"/>
+                                </ComboBox>
+                                <CheckBox x:Name="ChkSindenContrast" Content="Black contrast edges"/>
+                            </StackPanel>
                             <StackPanel x:Name="SoloAimPanel">
                                 <TextBlock Text="Aim input" FontWeight="Normal"/>
                                 <ComboBox x:Name="CmbAimMode">

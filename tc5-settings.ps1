@@ -225,6 +225,9 @@ function Get-TC5Settings {
         HardMode = $false
         AttractVolume = 100
         GameVolume = 100
+        SindenBorder = $false
+        SindenWidth = 2
+        SindenContrast = $true
         HideAim = $false
         FreePlay = $false
         RecoilOutput = $false
@@ -280,6 +283,8 @@ function Get-TC5Settings {
             if ($value -cin $script:TC5PauseKeys.Keys) { $settings[$key] = $value }
         } elseif ($key -eq 'PauseButton') {
             if ($value -cin $script:TC5GamepadButtons.Keys) { $settings[$key] = $value }
+        } elseif ($key -eq 'SindenWidth') {
+            if ("$value" -match '^[1-5]$') { $settings.SindenWidth = [int]$value }
         } elseif ($key -in 'AttractVolume','GameVolume') {
             $level = 0
             if ([int]::TryParse([string]$value, [ref]$level) -and $level -ge 0 -and $level -le 100) {
@@ -849,6 +854,12 @@ public static class TC5WindowActivation
 '@
 }
 
+function Set-TC5BorderEnvironment($Start, $Settings) {
+    $width = if ("$($Settings.SindenWidth)" -match '^[1-5]$') { [string]$Settings.SindenWidth } else { '2' }
+    $Start.EnvironmentVariables['TC5_SINDEN_WIDTH'] = if ($Settings.SindenBorder) { $width } else { '0' }
+    $Start.EnvironmentVariables['TC5_SINDEN_CONTRAST'] = if ($Settings.SindenContrast) { '1' } else { '0' }
+}
+
 function Set-TC5AudioEnvironment($Start, $Settings) {
     $Start.EnvironmentVariables['TC5_ATTRACT_VOLUME'] = [string]$Settings.AttractVolume
     $Start.EnvironmentVariables['TC5_GAME_VOLUME'] = [string]$Settings.GameVolume
@@ -924,6 +935,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         $start.EnvironmentVariables['TC5_MOUSE_COMPAT'] = if ($settings.AimMode -eq 'Cursor') { '1' } else { '0' }
         $start.EnvironmentVariables['TC5_GAMEPAD'] = if ($gamepad) { '1' } else { '0' }
         $start.EnvironmentVariables['TC5_PAUSE_KEY'] = [string]$script:TC5PauseKeys[$settings.PauseKey]
+        Set-TC5BorderEnvironment $start $settings
         Set-TC5AudioEnvironment $start $settings
         $start.EnvironmentVariables['TC5_HIDE_AIM'] = if ($settings.HideAim) { '1' } else { '0' }
         $start.EnvironmentVariables['TC5_FREE_PLAY'] = if ($settings.FreePlay) { '1' } else { '0' }

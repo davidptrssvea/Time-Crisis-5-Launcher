@@ -102,6 +102,8 @@ Use **Key Bindings** to remap keys and mouse buttons. Hold either pedal to step 
 | Pause menu | Esc |
 | Quit | Ctrl+Q, Alt+F4, or the pause menu |
 
+For Sinden light guns, enable **Settings → Aim & Controls → Sinden Border**. Set the white border to 1–5% of each view’s shorter side (default 2%). Optional black edges separate adjacent borders. Solo uses one border. Local co-op draws one per player in all split-screen layouts and on separate displays. The border covers the edge of the picture without moving the sights. Turn off other border overlays to avoid double borders. Save and restart the game to apply changes.
+
 For a standard mouse, select **Windows mouse**. For a light gun that needs its own device profile, select **Raw input device**, open **Configure aim device**, and assign the device to P1. The launcher sets the player side in the Windows game engine. The game engine manages its own save files.
 
 **Mouse sensitivity** can be set between 50 and 200 percent per PC. At 100 percent, the crosshair follows the Windows pointer. Higher values move the crosshair faster near the center, while lower values give you finer control. You can still aim all the way to the edges of the screen.

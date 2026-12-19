@@ -448,9 +448,63 @@ namespace
         VirtualProtect(method, sizeof(*method), protection, &ignored);
     }
 
+    // Each cabinet presents independently. Draw on the final back buffer so
+    // exclusive fullscreen, split layouts and mixed DPI use the same path.
+    using PresentDevice = HRESULT (STDMETHODCALLTYPE*)(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*);
+    PresentDevice originalPresent;
+    int borderPercent;
+    bool borderContrast;
+
+    void PaintRing(IDirect3DDevice9* device, IDirect3DSurface9* target, RECT& box,
+                   int dx, int dy, D3DCOLOR color)
+    {
+        const RECT inner = {box.left + dx, box.top + dy, box.right - dx, box.bottom - dy};
+        const RECT edges[] = {
+            {box.left, box.top, box.right, inner.top},
+            {box.left, inner.bottom, box.right, box.bottom},
+            {box.left, inner.top, inner.left, inner.bottom},
+            {inner.right, inner.top, box.right, inner.bottom}
+        };
+        for (const RECT& edge : edges) device->ColorFill(target, &edge, color);
+        box = inner;
+    }
+
+    HRESULT STDMETHODCALLTYPE PresentWithBorder(IDirect3DDevice9* device, const RECT* source,
+        const RECT* destination, HWND window, const RGNDATA* dirty)
+    {
+        IDirect3DSurface9* target = nullptr;
+        if (SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &target))) {
+            D3DSURFACE_DESC desc{};
+            D3DDEVICE_CREATION_PARAMETERS params{};
+            RECT client{};
+            if (!window && SUCCEEDED(device->GetCreationParameters(&params))) window = params.hFocusWindow;
+            if (destination) client = *destination;
+            else if (window) GetClientRect(window, &client);
+            if (SUCCEEDED(target->GetDesc(&desc))) {
+                RECT box = {0, 0, LONG(desc.Width), LONG(desc.Height)};
+                if (source) box = *source;
+                const int w = box.right - box.left, h = box.bottom - box.top;
+                int cw = client.right - client.left, ch = client.bottom - client.top;
+                if (cw <= 0 || ch <= 0) { cw = w; ch = h; }
+                if (w >= 32 && h >= 32) {
+                    // In Fill, one back-buffer pixel can stretch differently on each axis.
+                    const int pixels = max(1, MulDiv(min(cw, ch), borderPercent, 100));
+                    const int x = max(1, MulDiv(pixels, w, cw));
+                    const int y = max(1, MulDiv(pixels, h, ch));
+                    const int bx = max(1, x / 3), by = max(1, y / 3);
+                    if (borderContrast) PaintRing(device, target, box, bx, by, 0xff000000);
+                    PaintRing(device, target, box, x, y, 0xffffffff);
+                    if (borderContrast) PaintRing(device, target, box, bx, by, 0xff000000);
+                }
+            }
+            target->Release();
+        }
+        return originalPresent(device, source, destination, window, dirty);
+    }
+
     void UseWindowedPresentation(D3DPRESENT_PARAMETERS* presentation)
     {
-        if (!presentation || presentation->Windowed) return;
+        if (!presentation || presentation->Windowed || !Enabled(L"TC5_BORDERLESS")) return;
         presentation->Windowed = TRUE;
         presentation->FullScreen_RefreshRateInHz = 0;
         TC5HardMode::Log("Using windowed Direct3D presentation for the borderless viewport.\r\n");
@@ -485,6 +539,8 @@ namespace
         HRESULT result = originalCreateDevice(d3d, adapter, deviceType, focusWindow, flags, presentation, device);
         if (SUCCEEDED(result) && device && *device) {
             UpdateDisplayFrame(*device);
+            if (borderPercent)
+                HookD3DMethod(*device, 17, &PresentWithBorder, originalPresent);
             HookD3DMethod(*device, ResetDeviceIndex, &ResetBorderlessDevice, originalResetDevice);
         }
         return result;
@@ -603,7 +659,10 @@ extern "C" IDirect3D9* WINAPI CreateGameDirect3D9(UINT version)
     static const bool initialized = [] { EnableGameCompatibility(); return true; }();
     const auto create = SystemDirect3D<decltype(&Direct3DCreate9)>("Direct3DCreate9");
     auto* d3d = create ? create(version) : nullptr;
-    if (d3d && Enabled(L"TC5_BORDERLESS"))
+    borderPercent = TC5Audio::Level(L"TC5_SINDEN_WIDTH");
+    if (borderPercent < 1 || borderPercent > 5) borderPercent = 0;
+    borderContrast = Enabled(L"TC5_SINDEN_CONTRAST");
+    if (d3d && (borderPercent || Enabled(L"TC5_BORDERLESS")))
         HookD3DMethod(d3d, CreateDeviceIndex, &CreateBorderlessDevice, originalCreateDevice);
     return d3d;
 }
