@@ -2,6 +2,13 @@
 
 The launcher and compatibility module run the existing 64-bit Windows version of Time Crisis 5. The package comes without game files, JConfig, or TeknoParrot.
 
+## Updates and controls in v1.0.21
+
+- Choose **Check for updates** on the launcher home screen. It checks GitHub for the latest stable release, downloads a newer installer if available and checks its SHA-256 against the GitHub asset digest. Confirm to install in the current folder and restart. Setup needs internet access to prepare the input helper. With Direct Start enabled, open **Settings.bat** and return to the home screen.
+- **Start (no coin)** is separate from **Credit / Start**. Start defaults to **1** for solo and local P1 and **2** for local P2. If a previous profile already uses the key, check the assigned alternative under **Aim & Controls**. With Free Play off, add credit before starting. Pedals still work.
+- In solo or LAN, choose **Raw input device (light gun)** and assign the gun to P1 in **Configure aim device**. A matched Raw Input mouse now drives both the game and sight. The router filters saturated Sinden bottom-right samples while keeping button events. Other devices fall back to the previous helper. Select **Raw input (legacy helper)** to compare.
+- For troubleshooting, quit normally and check `Logs/latest-run.log`. Routed sessions also write `Logs/latest-routing.log` with client size, absolute input count, ignored corner samples and button totals per input slot. Solo uses input slot P1 on either game side.
+
 ## Installation
 
 1. Download and run [Time-Crisis-5-Launcher-Setup.exe](https://github.com/davidptrssvea/Time-Crisis-5-Launcher/releases/latest/download/Time-Crisis-5-Launcher-Setup.exe).

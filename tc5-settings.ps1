@@ -9,7 +9,7 @@ $script:TC5Choices = @{
     Anisotropy = @(1, 2, 4, 8, 16)
     ShadowQuality = @('Off', 'Medium', 'High', 'Ultra')
     DetailLevel = @('Low', 'Medium', 'High', 'Ultra')
-    AimMode = @('Cursor', 'RawDevice', 'Gamepad')
+    AimMode = @('Cursor', 'RawDevice', 'LegacyRaw', 'Gamepad')
     GameMode = @('Solo', 'LocalCoop', 'LanHost', 'LanJoin')
     LocalLayout = @('SideBySide', 'FullscreenFit', 'FullscreenFill', 'SeparateDisplays')
     CrosshairMode = @('Off', 'Native', 'HD4K')
@@ -32,6 +32,7 @@ $script:TC5Actions = [ordered]@{
     Credit     = @{ Default = 'Shift+T'; Command = 'DebugAddCredit' }
     Crosshair  = @{ Default = 'Shift+H'; Command = 'ToggleCrosshair' }
     Quit       = @{ Default = 'Ctrl+Q'; Command = 'quit' }
+    Start      = @{ Default = 'One'; Command = 'DebugToggleOnline'; Hold = $true }
 }
 
 $script:TC5GamepadButtons = [ordered]@{
@@ -77,7 +78,7 @@ function Update-TC5LoadedGamepad($Profile, $Saved) {
     }
     if ($Saved.GamepadBindings -isnot [PSCustomObject]) { return }
     $bindings = [ordered]@{}
-    foreach ($action in $script:TC5Actions.Keys) {
+    foreach ($action in $Profile.GamepadBindings.Keys) {
         $button = $Saved.GamepadBindings.PSObject.Properties[$action].Value
         if ($action -eq 'Credit' -and $button -eq 'Menu' -and -not $Saved.PSObject.Properties['PauseBindingVersion']) {
             $button = @('DPadUp','DPadDown','DPadLeft','DPadRight','A','B') | Where-Object {
@@ -99,10 +100,10 @@ function Update-TC5LoadedGamepad($Profile, $Saved) {
 function Assert-TC5GamepadProfile($Profile) {
     if ($Profile.DevicePath -cnotmatch '^XInput:[0-3]$') { throw 'Choose an XInput gamepad in Settings.' }
     $bindings = $Profile.GamepadBindings
-    if (-not $bindings -or @($bindings.Values | Sort-Object -Unique).Count -ne $script:TC5Actions.Count) {
+    if (-not $bindings -or @($bindings.Values | Sort-Object -Unique).Count -ne (Get-TC5DefaultGamepad).GamepadBindings.Count) {
         throw 'Assign a different gamepad button to each action.'
     }
-    foreach ($action in $script:TC5Actions.Keys) {
+    foreach ($action in (Get-TC5DefaultGamepad).GamepadBindings.Keys) {
         $button = $bindings[$action]
         $valid = $button -cin $script:TC5GamepadButtons.Keys -or ($action -eq 'Fire' -and $button -ceq 'BothTriggers')
         if (-not $valid) { throw "Invalid gamepad button for $action." }
@@ -113,7 +114,7 @@ function Assert-TC5GamepadProfile($Profile) {
 function Get-TC5RoutedBindings {
     [ordered]@{
         Fire = 'LeftMouseButton'; LeftPedal = 'T'; RightPedal = 'Y'; Weapon = 'O'
-        Credit = 'B'; Crosshair = 'H'; Quit = 'Q'
+        Credit = 'B'; Crosshair = 'H'; Quit = 'Q'; Start = 'V'
     }
 }
 
@@ -132,6 +133,7 @@ function Get-TC5LocalDefaults([string]$Player) {
         $bindings.RightPedal = 'L'
         $bindings.Weapon = 'I'
         $bindings.Credit = 'P'
+        $bindings.Start = 'Two'
         $bindings.Crosshair = 'Shift+K'
         $bindings.Quit = 'Ctrl+W'
     }
@@ -148,6 +150,12 @@ function Update-TC5LoadedBindings($Default, $Saved) {
     $loaded = [ordered]@{}
     foreach ($action in $script:TC5Actions.Keys) {
         $key = $Saved.PSObject.Properties[$action].Value
+        if ($key -match '^(NumPad)?([0-9])$') {
+            $key = $Matches[1] + @('Zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine')[[int]$Matches[2]]
+        }
+        if ($action -eq 'Start' -and !$key -and $Default.Start -in $loaded.Values) {
+            $key = @('F2','F3','F4','F5','F6','F7','F11','Insert') | Where-Object { $_ -notin $loaded.Values } | Select-Object -First 1
+        }
         $loaded[$action] = if ($key -is [string] -and (Test-TC5Binding $action $key)) { $key } else { $Default[$action] }
     }
     if (@($loaded.Values | Sort-Object -Unique).Count -eq $loaded.Count) { return $loaded }
@@ -309,6 +317,15 @@ function Get-TC5Settings {
         }
     }
 
+    # Adding Start must not steal an existing key from the other cabinet.
+    $allKeys = @($settings.LocalPlayers.P1.Bindings.Values) + @($settings.LocalPlayers.P2.Bindings.Values)
+    foreach ($side in 'P1','P2') {
+        $map = $settings.LocalPlayers[$side].Bindings
+        if (!$saved.LocalPlayers.$side.Bindings.Start -and @($allKeys | Where-Object { $_ -eq $map.Start }).Count -gt 1) {
+            $map.Start = @('F2','F3','F4','F5','F6','F7','F11','Insert','Home','End','PageUp','PageDown','NumPadOne','NumPadTwo','NumPadThree','NumPadFour') | Where-Object { $_ -notin $allKeys } | Select-Object -First 1
+            $allKeys += $map.Start
+        }
+    }
     if ($null -eq $saved.Anisotropy) {
         switch ($saved.Quality) {
             'Performance' { $settings.Anisotropy = 2 }
@@ -865,6 +882,15 @@ function Set-TC5AudioEnvironment($Start, $Settings) {
     $Start.EnvironmentVariables['TC5_GAME_VOLUME'] = [string]$Settings.GameVolume
 }
 
+function Get-TC5RawMouse([string]$Config, $Devices) {
+    if (![IO.File]::Exists($Config)) { return }
+    $ini = [IO.File]::ReadAllText($Config)
+    if ($ini -notmatch '(?im)^\s*P1Mode\s*=\s*RAWINPUT\s*$') { return }
+    if ($ini -notmatch '(?im)^\s*P1DeviceName\s*=\s*([^\r\n]+)') { return }
+    $path = $Matches[1].Trim()
+    $Devices | Where-Object { $_.IsMouse -and $_.Path -eq $path } | Select-Object -First 1
+}
+
 function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
     if ($settings.GameMode -eq 'LocalCoop') {
         Start-TC5LocalGame $settings $LauncherWindow
@@ -877,6 +903,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
     $inputProcess = $null
     $profileFile = $null
     $gamepad = $false
+    $routed = $false
     $logReady = $false
     $restart = $false
     try {
@@ -892,13 +919,20 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         $logReady = $true
         $windowMode = Get-TC5WindowMode $settings
         $gamepad = $settings.AimMode -eq 'Gamepad'
-        $useOverlay = !$settings.HideAim -and -not $gamepad -and $settings.CrosshairMode -eq 'HD4K'
+        $rawMouse = $null
+        if ($settings.AimMode -eq 'RawDevice') {
+            Initialize-TC5LocalInput
+            $rawMouse = Get-TC5RawMouse (Join-Path $script:TC5Root 'Input\config.ini') ([TC5LocalCoop.Device]::Scan())
+            if (!$rawMouse) { Write-TC5Log 'No matching P1 Raw Input mouse. Using the legacy input helper.' }
+        }
+        $routed = $gamepad -or $null -ne $rawMouse
+        $useOverlay = !$settings.HideAim -and -not $routed -and $settings.CrosshairMode -eq 'HD4K'
         $sslCnf = Join-Path $script:TC5Root 'openssl.cnf'
         $crossExe = Join-Path $script:TC5Root 'TC5Crosshair.exe'
         $inputDir = Join-Path $script:TC5Root 'Input'
         $inputExe = Join-Path $inputDir 'DemulShooterX64.exe'
         $required = @($script:TC5GamePath, (Join-Path $inputDir 'DsCore.dll'), $sslCnf)
-        if ($gamepad) { $required += Join-Path $inputDir 'TC5LocalInput.exe' }
+        if ($routed) { $required += Join-Path $inputDir 'TC5LocalInput.exe' }
         else { $required += @($inputExe, (Join-Path $inputDir 'config.ini')) }
         if ($useOverlay) { $required += $crossExe }
         $required += (Join-Path ([IO.Path]::GetDirectoryName($script:TC5GamePath)) 'd3d9.dll')
@@ -917,6 +951,8 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
             if ($settings.Gamepad.DevicePath -notin @([TC5LocalCoop.Device]::Scan() | ForEach-Object Path)) {
                 throw 'The selected gamepad is disconnected. Connect it or change the device in Settings.'
             }
+        }
+        if ($routed) {
             $engineSettings = [ordered]@{}
             foreach ($key in $settings.Keys) { $engineSettings[$key] = $settings[$key] }
             $engineSettings.Bindings = Get-TC5RoutedBindings
@@ -933,7 +969,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         $start.EnvironmentVariables['OPENSSL_CONF'] = $sslCnf
         $start.EnvironmentVariables['__COMPAT_LAYER'] = 'WIN8RTM HIGHDPIAWARE'
         $start.EnvironmentVariables['TC5_MOUSE_COMPAT'] = if ($settings.AimMode -eq 'Cursor') { '1' } else { '0' }
-        $start.EnvironmentVariables['TC5_GAMEPAD'] = if ($gamepad) { '1' } else { '0' }
+        $start.EnvironmentVariables['TC5_GAMEPAD'] = if ($routed) { '1' } else { '0' }
         $start.EnvironmentVariables['TC5_PAUSE_KEY'] = [string]$script:TC5PauseKeys[$settings.PauseKey]
         Set-TC5BorderEnvironment $start $settings
         Set-TC5AudioEnvironment $start $settings
@@ -952,7 +988,8 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         Write-TC5Log "Display: $windowMode. Crosshair: $($settings.CrosshairMode). Aim: $($settings.AimMode). Anti-aliasing: $($settings.Antialiasing). Difficulty: $($settings.Difficulty). Ultimate: $($settings.HardMode)."
         Write-TC5Log "Text language: $($settings.TextLanguage). Voice language: $($settings.VoiceLanguage)."
         Write-TC5Log "Game mode: $($settings.GameMode). Mouse sensitivity: $mouseSensitivity%. Free Play: $($settings.FreePlay)."
-        if (-not $gamepad) {
+        Write-TC5Log "Render: $($width)x$height. Cap: $($settings.FrameCap). Low latency: $($settings.LowLatency). Sinden: $($settings.SindenBorder). Side: $($playerArgs.Split(" ")[0])"
+        if (-not $routed) {
             $aim = [Diagnostics.ProcessStartInfo]::new($inputExe)
             $aim.Arguments = '-target=es3 -rom=tc5'
             if ($settings.AimMode -eq 'Cursor') { $aim.Arguments += ' -cursor' }
@@ -988,9 +1025,14 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
 
         $gameWindow = $game.MainWindowHandle
         if ($settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput @($game) }
-        if ($gamepad) {
+        if ($routed) {
             $profile = [ordered]@{}
             foreach ($key in $settings.Gamepad.Keys) { $profile[$key] = $settings.Gamepad[$key] }
+            if ($rawMouse) {
+                $profile.DevicePath = $rawMouse.Path
+                $profile.Sensitivity = $settings.MouseSensitivity
+                $profile.AbsoluteToWindow = $false
+            }
             $profile.Bindings = $settings.Bindings
             $profile.SightMode = if ($settings.HideAim) { 'Off' } else { $settings.CrosshairMode }
             $profile.SightStyle = $settings.CrosshairStyle
@@ -1000,11 +1042,12 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
             $inputProcess = Start-TC5InputRouter @($gameWindow) @($profile) $profileFile $routerError
             $timer = [Diagnostics.Stopwatch]::StartNew()
             while (-not [TC5LocalCoop.Desktop]::IsCabinetReady($gameWindow)) {
-                if ($inputProcess.HasExited -or $game.HasExited) { throw "Gamepad startup stopped. Check $routerError." }
-                if ($timer.Elapsed.TotalSeconds -ge 15) { throw 'Gamepad controls did not attach to the game window.' }
+                if ($inputProcess.HasExited -or $game.HasExited) { throw "Input router startup stopped. Check $routerError." }
+                if ($timer.Elapsed.TotalSeconds -ge 15) { throw 'Input router did not attach to the game window.' }
                 Start-Sleep -Milliseconds 100
             }
-            Write-TC5Log "Gamepad attached. Device: $($profile.DevicePath). Sensitivity: $($profile.Sensitivity)%."
+            $kind = if ($rawMouse) { 'Raw Input mouse' } else { 'Gamepad' }
+            Write-TC5Log "$kind attached. Single input source. Sensitivity: $($profile.Sensitivity)%."
         }
         $visible = [TC5WindowActivation]::IsShown($gameWindow)
         $foreground = [TC5WindowActivation]::GetForegroundWindow()
@@ -1034,15 +1077,17 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         }
 
         $pauseState = New-TC5PauseState $settings @($game) @($gameWindow)
+        $closing = $false
         while (-not $game.WaitForExit(25)) {
             $action = Invoke-TC5PausePoll $pauseState
             if ($action -in 'Quit','Restart') {
+                $closing = $true
                 $restart = $action -eq 'Restart'
                 if (-not $game.HasExited) { [void]$game.CloseMainWindow() }
                 $pauseState.Disabled = $true
             }
             if ($inputProcess.HasExited) {
-                if ($gamepad -and $inputProcess.ExitCode -eq 0 -and -not [TC5WindowActivation]::IsWindow($gameWindow)) {
+                if ($routed -and $inputProcess.ExitCode -eq 0 -and -not [TC5WindowActivation]::IsWindow($gameWindow)) {
                     if (-not $game.WaitForExit(10000)) {
                         Write-TC5Log 'The game window closed, but the game process did not exit. Ending the remaining process.'
                         $game.Kill()
@@ -1054,7 +1099,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
                 throw "The input helper closed while the game was running. Check the aim device in Settings."
             }
             if ($helper -and $helper.HasExited) {
-                if ($useOverlay -or $helper.ExitCode -ne 0) {
+                if ($helper.ExitCode -ne 0 -or ($useOverlay -and !$closing)) {
                     Write-TC5Log "Display helper stopped while the game was running (exit code $($helper.ExitCode))."
                 }
                 $helper.Dispose()
@@ -1070,7 +1115,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         throw
     } finally {
         if ($recoil) { $recoil.Dispose() }
-        if ($gamepad -and $game -and -not $game.HasExited) {
+        if ($routed -and $game -and -not $game.HasExited) {
             [void]$game.CloseMainWindow()
             if (-not $game.WaitForExit(3500)) { $game.Kill(); $game.WaitForExit() }
         }

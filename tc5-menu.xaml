@@ -500,6 +500,7 @@
                                 <ComboBox x:Name="CmbAimMode">
                                     <ComboBoxItem Content="Windows mouse (default)" Tag="Cursor"/>
                                     <ComboBoxItem Content="Raw input device (light gun)" Tag="RawDevice"/>
+                                        <ComboBoxItem Content="Raw input (legacy helper)" Tag="LegacyRaw"/>
                                     <ComboBoxItem Content="Gamepad (XInput)" Tag="Gamepad"/>
                                 </ComboBox>
                                 <Button x:Name="BtnAimDevice" HorizontalAlignment="Left" Padding="12,0"
@@ -659,6 +660,7 @@
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
                                         <TextBlock Grid.Row="0" Text="Shoot" VerticalAlignment="Center" FontWeight="Normal"/>
                                         <Button x:Name="BindFire" Grid.Row="0" Grid.Column="1" Tag="Fire"
@@ -681,6 +683,9 @@
                                         <TextBlock Grid.Row="6" Text="Quit" VerticalAlignment="Center" FontWeight="Normal"/>
                                         <Button x:Name="BindQuit" Grid.Row="6" Grid.Column="1" Tag="Quit"
                                                 AutomationProperties.Name="Bind quit"/>
+                                        <TextBlock Grid.Row="7" Text="Start (no coin)" VerticalAlignment="Center"/>
+                                        <Button x:Name="BindStart" Grid.Row="7" Grid.Column="1" Tag="Start"
+                                                AutomationProperties.Name="Bind start without adding credit"/>
                                     </Grid>
                                     <TextBlock x:Name="BindingHint" Text="Select a binding to change it."
                                                Foreground="#A1A1AA" TextWrapping="Wrap" Margin="0,6,0,0"/>

@@ -8,7 +8,7 @@ namespace TC5LocalGame
     constexpr wchar_t ReadyProperty[] = L"TimeCrisis5.LocalCoop.Ready.v1";
     constexpr wchar_t InputProperty[] = L"TimeCrisis5.LocalCoop.Event.v1";
     constexpr WPARAM Attach = 1, Aim = 2, Press = 0x100, Release = 0x200;
-    constexpr UINT Actions[] = { VK_LBUTTON, 'T', 'Y', 'O', 'B', 'H', 'Q' };
+    constexpr UINT Actions[] = { VK_LBUTTON, 'T', 'Y', 'O', 'B', 'H', 'Q', 'V' };
 
     inline HWND viewport;
     inline SIZE fillSize{};

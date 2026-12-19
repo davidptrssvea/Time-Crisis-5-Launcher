@@ -88,6 +88,8 @@
                     <Button x:Name="HomePlay" Content="_Play Arcade" Background="#B82431" BorderBrush="#E2555D"
                             IsDefault="True" AutomationProperties.Name="Play Arcade"/>
                     <Button x:Name="HomeSettings" Content="_Settings" AutomationProperties.Name="Settings"/>
+                    <Button x:Name="HomeUpdate" Content="Check for updates" FontSize="17" Height="44"
+                            AutomationProperties.Name="Check for updates"/>
                     <Button x:Name="HomeQuit" Content="_Quit" Background="#DA1B1B22" AutomationProperties.Name="Quit"/>
                     <TextBlock x:Name="HomeStatus" Margin="0,7,0,0" FontSize="14" TextWrapping="Wrap" MinHeight="37"
                                Foreground="#F2B7AE" AutomationProperties.LiveSetting="Polite"/>

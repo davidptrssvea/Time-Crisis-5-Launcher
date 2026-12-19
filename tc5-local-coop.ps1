@@ -244,7 +244,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             }
         }
         Close-TC5LauncherWindow $LauncherWindow
-        Write-TC5Log "Local co-op ready. Layout $($Settings.LocalLayout)."
+        Write-TC5Log "Local co-op ready. Layout $($Settings.LocalLayout). Free Play: $($Settings.FreePlay). Difficulty: $($Settings.Difficulty). Ultimate: $($Settings.HardMode)."
         $pauseState = New-TC5PauseState $Settings $games.ToArray() $windows
         while (-not ($games[0].HasExited -or $games[1].HasExited)) {
             $action = Invoke-TC5PausePoll $pauseState

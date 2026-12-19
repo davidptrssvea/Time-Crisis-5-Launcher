@@ -54,6 +54,7 @@ namespace TC5LocalCoop
         internal RawInputController Controller;
         public string Path { get; internal set; }
         public string Label { get; internal set; }
+        public bool IsMouse { get { return Controller != null && Controller.DeviceType == RawInputDeviceType.RIM_TYPEMOUSE; } }
         public bool IsXInputMirror
         {
             get { return Controller != null && Path.IndexOf("&IG_", StringComparison.OrdinalIgnoreCase) >= 0; }
@@ -525,7 +526,7 @@ namespace TC5LocalCoop
 
     internal sealed class Cabinet
     {
-        internal static readonly string[] Actions = { "Fire", "LeftPedal", "RightPedal", "Weapon", "Credit", "Crosshair", "Quit" };
+        internal static readonly string[] Actions = { "Fire", "LeftPedal", "RightPedal", "Weapon", "Credit", "Crosshair", "Quit", "Start" };
         private const int ToggleSight = 5;
         private const double PadSightHoldSeconds = 0.65;
         internal readonly IntPtr Window;
@@ -546,6 +547,9 @@ namespace TC5LocalCoop
         private IntPtr lastAim = new IntPtr(-1);
         private IntPtr pendingAim;
         private bool aimChanged;
+        internal int AbsolutePackets, CornerPackets, TriggerPresses, CreditPresses, StartPresses;
+        internal bool IsSinden { get { return Profile.DevicePath != null &&
+            Profile.DevicePath.IndexOf("VID_16C0&PID_0F38", StringComparison.OrdinalIgnoreCase) >= 0; } }
         internal bool SightVisible = true;
 
         internal Point SightPosition
@@ -568,7 +572,7 @@ namespace TC5LocalCoop
             {
                 if (action != 0 || String.IsNullOrEmpty(profile.TriggerToken))
                     bindings.Add(ParseBinding(profile.Bindings[Actions[action]]), action);
-                if (PadSlot >= 0)
+                if (PadSlot >= 0 && Actions[action] != "Start")
                     padBindings[action] = (PadButton)Enum.Parse(typeof(PadButton), profile.GamepadBindings[Actions[action]]);
             }
         }
@@ -638,6 +642,9 @@ namespace TC5LocalCoop
 
         private void SetAction(int action, bool down)
         {
+            if (action == 0 && down) ++TriggerPresses;
+            if (action == 4 && down) ++CreditPresses;
+            if (action == 7 && down) ++StartPresses;
             if (action == ToggleSight && Profile.SightMode == "Off") return;
             if (action == ToggleSight && UsesVectorSight)
             {
@@ -800,6 +807,16 @@ namespace TC5LocalCoop
             timer.Start();
         }
 
+        internal void SaveDiagnostics(string errorFile)
+        {
+            try {
+                string log = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(errorFile), "latest-routing.log");
+                File.WriteAllLines(log, cabinets.Select((c,i) => String.Format(CultureInfo.InvariantCulture,
+                    "P{0} client={1}x{2} absolute={3} cornerSamplesIgnored={4} triggerPresses={5} creditPresses={6} startPresses={7}",
+                    i+1, c.Bounds.Width, c.Bounds.Height, c.AbsolutePackets, c.CornerPackets, c.TriggerPresses, c.CreditPresses, c.StartPresses)));
+            } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+
         private void RefreshDevices(bool requireBoth)
         {
             paths.Clear();
@@ -882,9 +899,9 @@ namespace TC5LocalCoop
                     sights[index].ShowSprite(cabinet.SightPosition, cabinet.Bounds.Height, keepAboveCabinet: true);
                 else sights[index].HideSprite();
             }
-            if (layout == null) return true;
             primary = Screen.PrimaryScreen.Bounds;
             desktop = SystemInformation.VirtualScreen;
+            if (layout == null) return true;
             Rectangle bounds = cabinets[0].Window == foreground ? cabinets[0].Bounds : cabinets[1].Bounds;
             if (clippedWindow != foreground || bounds != clippedBounds)
             {
@@ -953,7 +970,12 @@ namespace TC5LocalCoop
             {
                 bool relative = ((int)mouse.usFlags & 1) == 0;
                 Rectangle area = ((int)mouse.usFlags & 2) != 0 ? desktop : SingleDisplayArea(cabinet);
-                cabinet.PointAt(mouse.lLastX, mouse.lLastY, area, relative);
+                if (!relative) ++cabinet.AbsolutePackets;
+                // Ignore a saturated lower-right sample from a Sinden, but
+                // always process its button transitions below.
+                if (!relative && mouse.lLastX == 65535 && mouse.lLastY == 65535 && cabinet.IsSinden)
+                    ++cabinet.CornerPackets;
+                else cabinet.PointAt(mouse.lLastX, mouse.lLastY, area, relative);
             }
             int buttons = (int)mouse.usButtonFlags;
             for (int index = 0; index < MouseKeys.Length; index++)
@@ -1045,7 +1067,11 @@ namespace TC5LocalCoop
                 if (windows.Length == 0 || profiles.Length != windows.Length ||
                     (profiles.Length == 2 && String.Equals(profiles[0].DevicePath, profiles[1].DevicePath, StringComparison.OrdinalIgnoreCase)))
                     throw new InvalidOperationException("Choose a different aim device for each player.");
-                using (var router = new Router(windows, profiles)) Application.Run();
+                using (var router = new Router(windows, profiles))
+                {
+                    try { Application.Run(); }
+                    finally { router.SaveDiagnostics(args[3]); }
+                }
                 return 0;
             }
             catch (Exception error)

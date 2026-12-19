@@ -5,6 +5,7 @@
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'tc5-settings.ps1')
+. (Join-Path $PSScriptRoot 'tc5-update.ps1')
 
 function Show-TC5Error($errorRecord) {
     Add-Type -AssemblyName PresentationFramework
@@ -878,7 +879,7 @@ function Initialize-TC5SettingsView {
         $cmbCrosshairStyle.IsEnabled = $vectorEnabled
         $cmbCrosshairSize.IsEnabled = $vectorEnabled
         $aimMode = Get-ComboTag $cmbAimMode
-        $rawDevice = $aimMode -eq 'RawDevice'
+        $rawDevice = $aimMode -in 'RawDevice','LegacyRaw'
         $gameMode = Get-ComboTag $cmbGameMode
         $localMode = $gameMode -eq 'LocalCoop'
         $cmbRes.IsEnabled = -not $localMode -and -not $chkFullscreen.IsChecked
@@ -992,15 +993,58 @@ function Show-TC5Home {
     $quit = $window.FindName('HomeQuit')
     $mode = $window.FindName('HomeMode')
     $homeStatus = $window.FindName('HomeStatus')
-    $actions = @($play, $options, $quit)
+    $update = $window.FindName('HomeUpdate')
+    $update.Content = "Check for updates  Â-  v$script:TC5Version"
+    $actions = @($play, $options, $update, $quit)
+    $check = @{ Worker=$null; Pending=$null }
+    $poll = [Windows.Threading.DispatcherTimer]::new()
+    $poll.Interval = [TimeSpan]::FromMilliseconds(150)
+    $update.Add_Click({
+        if ($check.Worker) { return }
+        $homeStatus.Text = 'Checking GitHub for a stable update...'
+        $check.Worker = [PowerShell]::Create()
+        [void]$check.Worker.AddScript('param($file) . $file; Get-TC5Update').AddArgument((Join-Path $PSScriptRoot 'tc5-update.ps1'))
+        $check.Pending = $check.Worker.BeginInvoke()
+        $play.IsEnabled = $options.IsEnabled = $update.IsEnabled = $false
+        $poll.Start()
+    })
+    $poll.Add_Tick({
+        if (!$check.Pending.IsCompleted) { return }
+        $poll.Stop()
+        $download = $null
+        try {
+            $result = $check.Worker.EndInvoke($check.Pending)
+            if ($check.Worker.HadErrors) { throw $check.Worker.Streams.Error[0] }
+            if (!$result.Count) { $homeStatus.Text = 'You have the latest stable version.'; return }
+            $download = $result[0]
+            $prompt = "Install v$($download.Version) in this folder? Setup will download and build the input helper, keep your settings and restart the launcher."
+            if ([Windows.MessageBox]::Show($window,$prompt,'Time Crisis 5 update','YesNo','Question') -eq 'Yes') {
+                $scriptFile = Join-Path $PSScriptRoot 'tc5-update.ps1'
+                $argsLine = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -STA -File "{0}" -WaitFor {1} -Package "{2}" -Digest {3}' -f $scriptFile,$PID,$download.Path,$download.Hash
+                Start-Process -FilePath "$PSHOME\powershell.exe" -WindowStyle Hidden -ArgumentList $argsLine -ErrorAction Stop
+                $download = $null
+                $window.Close()
+            } else { $homeStatus.Text = 'Update cancelled.' }
+        } catch { $homeStatus.Text = 'Update check failed. Check your connection and try again.' }
+        finally {
+            if ($download) { [IO.File]::Delete($download.Path) }
+            $check.Worker.Dispose()
+            $check.Worker = $null
+            $play.IsEnabled = $options.IsEnabled = $update.IsEnabled = $true
+        }
+    })
+    $window.Add_Closed({
+        $poll.Stop()
+        if ($check.Worker -and !$check.Pending.IsCompleted) { $check.Worker.Stop() }
+    })
 
     function Update-HomeMode {
         $saved = Get-TC5Settings
         $label = switch ($saved.GameMode) {
             LocalCoop { 'Local co-op' }
-            LanHost { 'LAN co-op · Host' }
-            LanJoin { 'LAN co-op · Join' }
-            default { if ($saved.PlayerSide -eq 1) { "Solo · Luke O’Neil" } else { 'Solo · Marc Godart' } }
+            LanHost { 'LAN co-op - Host' }
+            LanJoin { 'LAN co-op - Join' }
+            default { if ($saved.PlayerSide -eq 1) { "Solo - Luke O’Neil" } else { 'Solo - Marc Godart' } }
         }
         $difficulty = if ($saved.HardMode) { 'Ultimate' } elseif ($saved.Difficulty -eq 'VeryHard') { 'Very Hard' }
                       elseif ($saved.Difficulty -eq 'VeryEasy') { 'Very Easy' } else { $saved.Difficulty }
