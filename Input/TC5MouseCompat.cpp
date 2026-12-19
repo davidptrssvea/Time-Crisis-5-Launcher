@@ -456,10 +456,26 @@ namespace
         TC5HardMode::Log("Using windowed Direct3D presentation for the borderless viewport.\r\n");
     }
 
+    void UpdateDisplayFrame(IDirect3DDevice9* device)
+    {
+        if (!Enabled(L"TC5_LOCAL_COOP")) return;
+        IDirect3DSurface9* buffer = nullptr;
+        D3DSURFACE_DESC desc{};
+        if (SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &buffer))) {
+            if (FAILED(buffer->GetDesc(&desc))) desc = {};
+            buffer->Release();
+        }
+        const DWORD frame = desc.Width && desc.Height && desc.Width <= 32767 && desc.Height <= 32767
+            ? MAKELONG(desc.Width, desc.Height) : 0;
+        TC5LocalGame::displayFrame.store(frame, std::memory_order_relaxed);
+    }
+
     HRESULT STDMETHODCALLTYPE ResetBorderlessDevice(IDirect3DDevice9* device, D3DPRESENT_PARAMETERS* presentation)
     {
         UseWindowedPresentation(presentation);
-        return originalResetDevice(device, presentation);
+        const HRESULT result = originalResetDevice(device, presentation);
+        if (SUCCEEDED(result)) UpdateDisplayFrame(device);
+        return result;
     }
 
     HRESULT STDMETHODCALLTYPE CreateBorderlessDevice(IDirect3D9* d3d, UINT adapter, D3DDEVTYPE deviceType,
@@ -467,8 +483,10 @@ namespace
     {
         UseWindowedPresentation(presentation);
         HRESULT result = originalCreateDevice(d3d, adapter, deviceType, focusWindow, flags, presentation, device);
-        if (SUCCEEDED(result) && device && *device)
+        if (SUCCEEDED(result) && device && *device) {
+            UpdateDisplayFrame(*device);
             HookD3DMethod(*device, ResetDeviceIndex, &ResetBorderlessDevice, originalResetDevice);
+        }
         return result;
     }
 

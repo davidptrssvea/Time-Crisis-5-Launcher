@@ -13,6 +13,8 @@ namespace TC5LocalGame
     inline HWND viewport;
     inline SIZE fillSize{};
     inline RECT displayRect{};
+    // D3D may reset on the render thread. Publish both dimensions together.
+    inline std::atomic<DWORD> displayFrame{0};
 
     inline void ReadDisplayRect()
     {
@@ -126,9 +128,14 @@ namespace TC5LocalGame
 
     inline POINT AimInViewport()
     {
-        // Fill stretches a fixed UE3 frame to a larger Windows client. Both
-        // the Scaleform cursor and the arcade axes use the original frame.
+        // Both the Scaleform cursor and the arcade axes use render pixels.
+        // On separate displays Windows may stretch a different-sized frame
+        // to the assigned monitor. Never include the monitor's desktop origin.
         SIZE size = fillSize;
+        if (!size.cx && displayRect.right > displayRect.left) {
+            const DWORD frame = displayFrame.load(std::memory_order_relaxed);
+            if (frame) size = {LOWORD(frame), HIWORD(frame)};
+        }
         if (!size.cx) {
             RECT client{};
             GetClientRect(viewport, &client);
