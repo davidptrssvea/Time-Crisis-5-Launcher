@@ -522,6 +522,9 @@ namespace
         const DWORD frame = desc.Width && desc.Height && desc.Width <= 32767 && desc.Height <= 32767
             ? MAKELONG(desc.Width, desc.Height) : 0;
         TC5LocalGame::displayFrame.store(frame, std::memory_order_relaxed);
+        char line[96]{};
+        sprintf_s(line, "D3D9 render surface %u x %u\r\n", desc.Width, desc.Height);
+        TC5HardMode::Log(line);
     }
 
     HRESULT STDMETHODCALLTYPE ResetBorderlessDevice(IDirect3DDevice9* device, D3DPRESENT_PARAMETERS* presentation)
@@ -662,7 +665,7 @@ extern "C" IDirect3D9* WINAPI CreateGameDirect3D9(UINT version)
     borderPercent = TC5Audio::Level(L"TC5_SINDEN_WIDTH");
     if (borderPercent < 1 || borderPercent > 5) borderPercent = 0;
     borderContrast = Enabled(L"TC5_SINDEN_CONTRAST");
-    if (d3d && (borderPercent || Enabled(L"TC5_BORDERLESS")))
+    if (d3d && (borderPercent || Enabled(L"TC5_BORDERLESS") || Enabled(L"TC5_LOCAL_COOP")))
         HookD3DMethod(d3d, CreateDeviceIndex, &CreateBorderlessDevice, originalCreateDevice);
     return d3d;
 }

@@ -132,7 +132,7 @@ namespace TC5LocalGame
         // On separate displays Windows may stretch a different-sized frame
         // to the assigned monitor. Never include the monitor's desktop origin.
         SIZE size = fillSize;
-        if (!size.cx && displayRect.right > displayRect.left) {
+        if (size.cx || displayRect.right > displayRect.left) {
             const DWORD frame = displayFrame.load(std::memory_order_relaxed);
             if (frame) size = {LOWORD(frame), HIWORD(frame)};
         }
@@ -187,7 +187,7 @@ namespace TC5LocalGame
     inline UINT routedClick;
     inline bool IgnoreDisplayClick(HWND window, UINT message)
     {
-        if (window != viewport || displayRect.right <= displayRect.left) return false;
+        if (!viewport || window != viewport) return false;
         if (message != WM_LBUTTONDOWN && message != WM_LBUTTONUP && message != WM_LBUTTONDBLCLK)
             return false;
         if (message != routedClick) return true;

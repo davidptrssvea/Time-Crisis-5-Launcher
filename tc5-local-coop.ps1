@@ -204,13 +204,15 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             $height = $bounds.Height
             # Keep UE3 and routed shots in the same fixed 16:9 coordinates.
             # Only D3D presentation stretches the image to the monitor.
-            $smallScreen = $width -lt 640
+            $smallScreen = $width -lt 960
             if ($smallScreen -and !$Settings.CoopSafeVideo) {
-                $width = 640
-                $height = 360
-            } elseif ($Settings.CoopSafeVideo) {
                 $width = 1280
                 $height = 720
+            } elseif ($Settings.CoopSafeVideo) {
+                $width = 960
+                $height = 540
+                $cabinetSettings.MotionBlur = $false
+                $cabinetSettings.DepthOfField = $false
                 $cabinetSettings.Antialiasing = 'Off'
                 $cabinetSettings.AmbientOcclusion = $false
                 $cabinetSettings.RenderScale = 100

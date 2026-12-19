@@ -286,6 +286,12 @@ function Initialize-TC5SettingsView {
     $chkDoF.IsChecked = $settings.DepthOfField
     $chkMotionBlur.IsChecked = $settings.MotionBlur
     Set-ComboByTag $cmbAimMode $settings.AimMode
+    $soloBoxes = foreach ($direction in 'Up','Left','Down','Right') {
+        $box = $settingsView.FindName("Solo$direction")
+        $box.ItemsSource = $aimBoxes[0].ItemsSource
+        $box
+    }
+    for ($i=0; $i -lt 4; $i++) { $soloBoxes[$i].SelectedItem = $settings.KeyboardDirections[$i] }
     $mouseSensitivity.Value = $settings.MouseSensitivity
     $chkSinden = $settingsView.FindName('ChkSinden')
     $sindenOptions = $settingsView.FindName('SindenOptions')
@@ -732,7 +738,11 @@ function Initialize-TC5SettingsView {
     })
     $settingsView.FindName('BtnResetBindings').Add_Click({
         if ($localEditor.Key) { $bindingState.Values = (Get-TC5LocalDefaults $localEditor.Key).Bindings }
-        else {
+        elseif ((Get-ComboTag $cmbAimMode) -eq 'Keyboard') {
+            $settings.KeyboardBindings = Get-TC5KeyboardBindings
+            $bindingState.Values = $settings.KeyboardBindings
+            for ($i=0; $i -lt 4; $i++) { $soloBoxes[$i].SelectedItem = @('W','A','S','D')[$i] }
+        } else {
             $bindingState.Solo = Get-TC5DefaultBindings
             $bindingState.Values = $bindingState.Solo
         }
@@ -859,6 +869,8 @@ function Initialize-TC5SettingsView {
             LowLatency       = [bool]$chkLowLatency.IsChecked
             Anisotropy       = [int](Get-ComboTag $cmbAF)
             Antialiasing     = Get-ComboTag $cmbAA
+            KeyboardDirections = @($soloBoxes | ForEach-Object { $_.SelectedItem })
+            KeyboardBindings = $settings.KeyboardBindings
             Bindings         = $bindingState.Solo
             ShadowQuality    = Get-ComboTag $cmbShadows
             DetailLevel      = Get-ComboTag $cmbDetail
@@ -925,7 +937,7 @@ function Initialize-TC5SettingsView {
         $gameMode = Get-ComboTag $cmbGameMode
         $localMode = $gameMode -eq 'LocalCoop'
         $cmbRes.IsEnabled = -not $localMode -and -not $chkFullscreen.IsChecked
-        $settingsView.FindName('CrtStretch').IsEnabled = !$localMode -and $chkFullscreen.IsChecked -and $aimMode -in 'RawDevice','Gamepad'
+        $settingsView.FindName('CrtStretch').IsEnabled = !$localMode -and $chkFullscreen.IsChecked -and $aimMode -in 'RawDevice','Gamepad','Keyboard'
         foreach ($opt in 'PracticeAmmo','PracticeLife','PracticeFull','RedSpeed') {
             $settingsView.FindName($opt).IsEnabled = $gameMode -in 'Solo','LocalCoop'
         }
@@ -940,7 +952,8 @@ function Initialize-TC5SettingsView {
         $settingsView.FindName('LocalLayoutPanel').Visibility = if ($localMode) { 'Visible' } else { 'Collapsed' }
         $btnAimDevice.IsEnabled = $rawDevice
         $btnAimDevice.Visibility = if ($rawDevice) { 'Visible' } else { 'Collapsed' }
-        $mouseSensitivityPanel.Visibility = if ($aimMode -eq 'Cursor') { 'Visible' } else { 'Collapsed' }
+        $settingsView.FindName('SoloKeys').Visibility = if ($aimMode -eq 'Keyboard') { 'Visible' } else { 'Collapsed' }
+        $mouseSensitivityPanel.Visibility = if ($aimMode -in 'Cursor','Keyboard') { 'Visible' } else { 'Collapsed' }
         $settingsView.FindName('RawTriggerHint').Visibility = if ($rawDevice -and -not $localMode) { 'Visible' } else { 'Collapsed' }
         $coopHostPanel.Visibility = if ($gameMode -eq 'LanJoin') { 'Visible' } else { 'Collapsed' }
         $playerSidePanel.Visibility = if ($gameMode -eq 'Solo') { 'Visible' } else { 'Collapsed' }
@@ -948,6 +961,10 @@ function Initialize-TC5SettingsView {
             Refresh-LocalDevices
             Show-LocalPlayer (Get-ComboTag $cmbLocalPlayer)
         } elseif (-not $localMode -and $localEditor.Key) { Show-LocalPlayer '' }
+        if (!$localMode) {
+            $bindingState.Values = if ($aimMode -eq 'Keyboard') { $settings.KeyboardBindings } else { $bindingState.Solo }
+            Update-BindingButtons
+        }
         Update-GamepadPanel
     }
     $chkFullscreen.Add_Click({ Update-ControlState })

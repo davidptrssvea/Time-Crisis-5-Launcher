@@ -225,7 +225,8 @@ namespace TC5LocalCoop
 
     public sealed class CabinetDisplay
     {
-        public string Id { get; private set; }
+        internal string SourceName;
+        public string Id { get; internal set; }
         public string Label { get; private set; }
         public Rectangle Bounds { get; private set; }
 
@@ -233,6 +234,7 @@ namespace TC5LocalCoop
         {
             // Use the monitor interface path so Windows can renumber the displays.
             var device = new Native.DisplayDevice { Size = Marshal.SizeOf(typeof(Native.DisplayDevice)) };
+            SourceName = screen.DeviceName;
             Id = Native.EnumDisplayDevices(screen.DeviceName, 0, ref device, 1) && !String.IsNullOrEmpty(device.Id)
                 ? device.Id : screen.DeviceName;
             Bounds = screen.Bounds;
@@ -259,10 +261,20 @@ namespace TC5LocalCoop
             IntPtr previous = Native.SetThreadDpiAwarenessContext(new IntPtr(-4));
             try
             {
-                return Screen.AllScreens.OrderByDescending(screen => screen.Primary)
+                var displays = Screen.AllScreens.OrderByDescending(screen => screen.Primary)
                     .ThenBy(screen => screen.DeviceName).Select(screen => new CabinetDisplay(screen)).ToArray();
+                ResolveDuplicateIds(displays);
+                return displays;
             }
             finally { if (previous != IntPtr.Zero) Native.SetThreadDpiAwarenessContext(previous); }
+        }
+
+        internal static void ResolveDuplicateIds(CabinetDisplay[] displays)
+        {
+            // Some display drivers return one monitor path for two extended outputs.
+            foreach (var group in displays.GroupBy(d => d.Id, StringComparer.OrdinalIgnoreCase))
+                if (group.Count() > 1)
+                    foreach (var display in group) display.Id = display.SourceName;
         }
 
         public static Rectangle[] GetFullscreenBounds(string first, string second)

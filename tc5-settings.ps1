@@ -10,7 +10,7 @@ $script:TC5Choices = @{
     Anisotropy = @(1, 2, 4, 8, 16)
     ShadowQuality = @('Off', 'Medium', 'High', 'Ultra')
     DetailLevel = @('Low', 'Medium', 'High', 'Ultra')
-    AimMode = @('Cursor', 'RawDevice', 'LegacyRaw', 'Gamepad')
+    AimMode = @('Cursor', 'RawDevice', 'LegacyRaw', 'Gamepad', 'Keyboard')
     GameMode = @('Solo', 'LocalCoop', 'LanHost', 'LanJoin')
     LocalLayout = @('SideBySide', 'FullscreenFit', 'FullscreenFill', 'SeparateDisplays')
     CrosshairMode = @('Off', 'Native', 'HD4K')
@@ -128,6 +128,20 @@ function Get-TC5DefaultBindings {
     return $bindings
 }
 
+function Get-TC5KeyboardBindings {
+    $controls = Get-TC5DefaultBindings
+    $controls.Fire = 'SpaceBar'
+    return $controls
+}
+
+function Assert-TC5Keyboard($settings) {
+    $keys = @($settings.KeyboardDirections) + @($settings.KeyboardBindings.Values)
+    if ($settings.KeyboardDirections.Count -ne 4 -or ($keys -match 'MouseButton') -or
+        @($keys | Sort-Object -Unique).Count -ne $keys.Count) {
+        throw 'Use distinct keyboard keys for aiming, shooting and all other controls.'
+    }
+}
+
 function Get-TC5LocalDefaults([string]$Player) {
     $bindings = Get-TC5DefaultBindings
     if ($Player -eq 'P2') {
@@ -211,6 +225,8 @@ function Get-TC5Settings {
         LowLatency = $false
         Anisotropy = 16
         Antialiasing = 'Off'
+        KeyboardBindings = Get-TC5KeyboardBindings
+        KeyboardDirections = @('W','A','S','D')
         Bindings = Get-TC5DefaultBindings
         ShadowQuality = 'High'
         DetailLevel = 'High'
@@ -276,7 +292,13 @@ function Get-TC5Settings {
             if ($value -isnot [array] -and "$value" -match '^(0|60|90|120|144)$') { $settings.FrameCap = [int]$value }
             continue
         }
-        if ($key -eq 'Bindings') {
+        if ($key -eq 'KeyboardDirections') {
+            if ($value -is [array] -and $value.Count -eq 4 -and !@($value | Where-Object { $_ -cnotmatch '^(?:[A-Z]|Up|Left|Down|Right|NumPad(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Zero))$' }).Count) {
+                $settings.KeyboardDirections = @($value)
+            }
+        } elseif ($key -eq 'KeyboardBindings') {
+            $settings.KeyboardBindings = Update-TC5LoadedBindings $default $value
+        } elseif ($key -eq 'Bindings') {
             $settings.Bindings = Update-TC5LoadedBindings $default $value
         } elseif ($key -eq 'Gamepad') {
             if ($value.DevicePath -cmatch '^XInput:[0-3]$') { $default.DevicePath = $value.DevicePath }
@@ -714,6 +736,7 @@ function Get-TC5FileSHA256([string]$Path) {
 }
 
 function Save-TC5Settings($settings, [switch]$Deferred) {
+    if ($settings.GameMode -ne 'LocalCoop' -and $settings.AimMode -eq 'Keyboard') { Assert-TC5Keyboard $settings }
     Assert-TC5PauseBindings $settings
     if ($settings.GameMode -eq 'LocalCoop' -and $settings.LocalLayout -eq 'SeparateDisplays') {
         Initialize-TC5LocalInput
@@ -961,7 +984,9 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
             $rawMouse = Get-TC5RawMouse (Join-Path $script:TC5Root 'Input\config.ini') ([TC5LocalCoop.Device]::Scan())
             if (!$rawMouse) { Write-TC5Log 'No matching P1 Raw Input mouse. Using the legacy input helper.' }
         }
-        $routed = $gamepad -or $null -ne $rawMouse
+        $keyboard = $settings.AimMode -eq 'Keyboard'
+        if ($keyboard) { Assert-TC5Keyboard $settings; Initialize-TC5LocalInput }
+        $routed = $keyboard -or $gamepad -or $null -ne $rawMouse
         $useOverlay = !$settings.HideAim -and -not $routed -and $settings.CrosshairMode -eq 'HD4K'
         $sslCnf = Join-Path $script:TC5Root 'openssl.cnf'
         $crossExe = Join-Path $script:TC5Root 'TC5Crosshair.exe'
@@ -1081,6 +1106,12 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
                 $profile.AbsoluteToWindow = $false
             }
             $profile.Bindings = $settings.Bindings
+            if ($keyboard) {
+                $profile.DevicePath = 'Keyboard:1'
+                $profile.AimKeys = $settings.KeyboardDirections
+                $profile.Sensitivity = $settings.MouseSensitivity
+                $profile.Bindings = $settings.KeyboardBindings
+            }
             $profile.SightMode = if ($settings.HideAim) { 'Off' } else { $settings.CrosshairMode }
             $profile.SightStyle = $settings.CrosshairStyle
             $profile.SightSize = $settings.CrosshairSize
@@ -1097,7 +1128,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
                 [TC5LocalCoop.Desktop]::StretchToDesktop($gameWindow)
                 Write-TC5Log 'CRT stretch to primary desktop enabled.'
             }
-            $kind = if ($rawMouse) { 'Raw Input mouse' } else { 'Gamepad' }
+            $kind = if ($keyboard) { 'Keyboard' } elseif ($rawMouse) { 'Raw Input mouse' } else { 'Gamepad' }
             Write-TC5Log "$kind attached. Single input source. Sensitivity: $($profile.Sensitivity)%."
         }
         $visible = [TC5WindowActivation]::IsShown($gameWindow)
