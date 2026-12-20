@@ -1053,6 +1053,13 @@ function Show-TC5Home {
     $settingsHost = $window.FindName('SettingsHost')
     $play = $window.FindName('HomePlay')
     $options = $window.FindName('HomeSettings')
+    $window.FindName('CoffeeLink').Add_Click({
+        try {
+            $link = [Diagnostics.ProcessStartInfo]::new('https://ko-fi.com/sveakungen')
+            $link.UseShellExecute = $true
+            [void][Diagnostics.Process]::Start($link)
+        } catch { [void][Windows.MessageBox]::Show('Could not open Ko-fi in your browser.', 'Ko-fi') }
+    })
     $quit = $window.FindName('HomeQuit')
     $mode = $window.FindName('HomeMode')
     $homeStatus = $window.FindName('HomeStatus')
