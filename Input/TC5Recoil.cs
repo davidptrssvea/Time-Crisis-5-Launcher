@@ -21,14 +21,42 @@ namespace TC5LocalCoop
         private readonly Thread worker;
         private volatile bool stopping;
 
-        public RecoilOutput(Process[] games)
+        // The launcher test owns the same port and protocol, without opening a game.
+        private readonly int[] testAmmo;
+        private volatile int connected;
+        private int testRequest;
+        private long readyAt;
+        private volatile int lastTestPlayer;
+        public int ConnectedClients { get { return connected; } }
+        public int LastTestPlayer { get { return lastTestPlayer; } }
+        public bool TestReady
         {
-            if (games == null || games.Length < 1 || games.Length > 2)
+            get
+            {
+                return testAmmo != null && !stopping && connected == 1 &&
+                    Volatile.Read(ref testRequest) == 0 && Stopwatch.GetTimestamp() >= Interlocked.Read(ref readyAt);
+            }
+        }
+
+        public static RecoilOutput StartTest() { return new RecoilOutput(null, true); }
+
+        public bool TryTest(int player)
+        {
+            if (player < 1 || player > 2 || !TestReady) return false;
+            return Interlocked.CompareExchange(ref testRequest, player, 0) == 0;
+        }
+
+        public RecoilOutput(Process[] games) : this(games, false) { }
+
+        private RecoilOutput(Process[] games, bool test)
+        {
+            if (!test && (games == null || games.Length < 1 || games.Length > 2))
                 throw new ArgumentException("Recoil output needs one or two game processes.");
 
             try
             {
-                foreach (Process game in games) cabinets.Add(new CabinetShots(game));
+                if (test) testAmmo = new int[] { 99, 99 };
+                else foreach (Process game in games) cabinets.Add(new CabinetShots(game));
                 listener.Server.ExclusiveAddressUse = true;
                 listener.Start(MaxClients);
                 worker = new Thread(Poll) { IsBackground = true, Name = "Time Crisis 5 recoil output" };
@@ -48,15 +76,22 @@ namespace TC5LocalCoop
             {
                 while (!stopping)
                 {
+                    if (testAmmo != null)
+                    {
+                        RemoveDisconnected();
+                        connected = clients.Count;
+                        // Never queue a pulse for a later connection.
+                        if (Volatile.Read(ref testRequest) != 0) RunTestShot();
+                    }
                     if (listener.Pending()) AcceptClient();
                     long now = Stopwatch.GetTimestamp();
                     for (int player = 0; player < cabinets.Count; player++)
                     {
                         CabinetShots cabinet = cabinets[player];
-                        if (cabinet.Update(now)) Broadcast(Signal(player, "CtmRecoil", cabinet.Active ? 1 : 0));
                         int ammo = cabinet.Ammo;
                         bool reloading = cabinet.Reloading;
                         cabinet.UpdateAmmo(now);
+                        if (cabinet.Update(now)) Broadcast(Signal(player, "CtmRecoil", cabinet.Active ? 1 : 0));
                         if (cabinet.Ammo != ammo) Broadcast(Signal(player, "Ammo", cabinet.Ammo));
                         if (cabinet.Reloading != reloading) Broadcast(Signal(player, "Reload", cabinet.Reloading ? 1 : 0));
                     }
@@ -66,23 +101,51 @@ namespace TC5LocalCoop
             catch (SocketException error) { Trace.TraceWarning("Time Crisis 5 recoil output: " + error.Message); }
             finally
             {
-                Broadcast(Snapshot(true) + "mame_stop = 1\rmame_start = ___empty\r");
+                stopping = true;
+                connected = 0;
+                Broadcast((testAmmo == null ? Snapshot(true) : "") + "mame_stop = 1\rmame_start = ___empty\r");
                 foreach (TcpClient client in clients) client.Close();
                 listener.Stop();
                 foreach (CabinetShots cabinet in cabinets) cabinet.Dispose();
             }
         }
 
-        private void AcceptClient()
+        private void RunTestShot()
         {
-            TcpClient client = listener.AcceptTcpClient();
+            int player = Volatile.Read(ref testRequest) - 1;
+            if (clients.Count == 1 && !stopping)
+            {
+                // Simulate one round, including the ammo change used by ammo-based profiles.
+                if (testAmmo[player] == 0) testAmmo[player] = 99;
+                Broadcast(Signal(player, "CtmRecoil", 1) + Signal(player, "Ammo", --testAmmo[player]));
+                if (clients.Count > 0) lastTestPlayer = player + 1;
+                Thread.Sleep(30);
+                Broadcast(Signal(player, "CtmRecoil", 0));
+                Interlocked.Exchange(ref readyAt, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 2);
+            }
+            Interlocked.Exchange(ref testRequest, 0);
+        }
+
+        private void RemoveDisconnected()
+        {
             for (int index = clients.Count - 1; index >= 0; index--)
             {
                 Socket socket = clients[index].Client;
-                if (!socket.Poll(0, SelectMode.SelectRead) || socket.Available != 0) continue;
+                try
+                {
+                    if (!socket.Poll(0, SelectMode.SelectRead) || socket.Available != 0) continue;
+                }
+                catch (SocketException) { }
                 clients[index].Close();
                 clients.RemoveAt(index);
             }
+            if (clients.Count == 0) lastTestPlayer = 0;
+        }
+
+        private void AcceptClient()
+        {
+            TcpClient client = listener.AcceptTcpClient();
+            RemoveDisconnected();
             if (clients.Count >= MaxClients) { client.Close(); return; }
             client.NoDelay = true;
             client.SendTimeout = 20;
@@ -94,11 +157,12 @@ namespace TC5LocalCoop
         {
             // A new connection gets current ammo without replaying old pulses.
             var snapshot = new StringBuilder();
-            for (int player = 0; player < cabinets.Count; player++)
+            int players = testAmmo == null ? cabinets.Count : testAmmo.Length;
+            for (int player = 0; player < players; player++)
             {
                 snapshot.Append(Signal(player, "CtmRecoil", 0));
                 snapshot.Append(Signal(player, "Reload", 0));
-                snapshot.Append(Signal(player, "Ammo", stoppingSession ? 0 : cabinets[player].Ammo));
+                snapshot.Append(Signal(player, "Ammo", stoppingSession ? 0 : testAmmo != null ? testAmmo[player] : cabinets[player].Ammo));
             }
             return snapshot.ToString();
         }
@@ -163,6 +227,24 @@ namespace TC5LocalCoop
             private IntPtr previousHud;
             private int previousWeapon;
             private bool spentAmmo;
+            private bool ammoShot;
+            private int unmatchedSource;
+            private long matchUntil;
+
+            // Both game counters can report the same shot on different polls.
+            // Match only opposite sources. Two successive rounds from one source still count.
+            private bool Shot(bool countShot, long now)
+            {
+                if (now >= matchUntil) unmatchedSource = 0;
+                if (countShot && ammoShot) { unmatchedSource = 0; return true; }
+                int source = countShot ? 1 : ammoShot ? -1 : 0;
+                if (source == 0) return false;
+                if (unmatchedSource == -source) { unmatchedSource = 0; return false; }
+                unmatchedSource = source;
+                matchUntil = now + Stopwatch.Frequency * 45 / 1000;
+                return true;
+            }
+
             private long reloadUntil;
             public int Ammo { get; private set; }
             public bool Reloading { get; private set; }
@@ -197,6 +279,7 @@ namespace TC5LocalCoop
 
             public void UpdateAmmo(long now)
             {
+                ammoShot = false;
                 // Read the local player's HUD fields together, including during training.
                 IntPtr engine = Pointer(engineAddress, 0);
                 IntPtr localPlayer = Pointer(Pointer(engine, 0x1C), 0x08);
@@ -212,7 +295,13 @@ namespace TC5LocalCoop
 
                 int weapon = buffer[0];
                 int ammo = BitConverter.ToInt32(buffer, AmmoOffset - WeaponOffset);
-                if (ammo < 0 || ammo > 9999) ammo = 0;
+                if (ammo < 0 || ammo > 9999)
+                {
+                    previousHud = IntPtr.Zero;
+                    Ammo = 0;
+                    Reloading = false;
+                    return;
+                }
                 if (hud != previousHud || weapon != previousWeapon)
                 {
                     spentAmmo = false;
@@ -220,6 +309,9 @@ namespace TC5LocalCoop
                 }
                 else if (ammo < Ammo)
                 {
+                    // The results counter can stay at zero in co-op. Only use a
+                    // single round spent on the same HUD and weapon as evidence.
+                    ammoShot = Ammo - ammo == 1;
                     spentAmmo = true;
                 }
                 else if (spentAmmo && ammo > Ammo)
@@ -243,20 +335,10 @@ namespace TC5LocalCoop
                 IntPtr manager = Pointer(game, TotalResultManager);
                 bool hasCount = manager != IntPtr.Zero && Read(IntPtr.Add(manager, ShootingCount), 4);
                 int count = hasCount ? BitConverter.ToInt32(buffer, 0) : 0;
-                if (!hasCount || count < 0 || manager != previousManager || count < previousCount)
-                {
-                    previousManager = hasCount && count >= 0 ? manager : IntPtr.Zero;
-                    previousCount = count;
-                    pending = false;
-                    if (!Active) return false;
-                    Active = false;
-                    nextEdge = now + PulseTicks;
-                    return true;
-                }
-
-                // Ignore score restores and coalesce a burst if the output is still on.
-                if (count - previousCount == 1) pending = true;
+                bool countShot = hasCount && count >= 0 && manager == previousManager && count - previousCount == 1;
+                previousManager = hasCount && count >= 0 ? manager : IntPtr.Zero;
                 previousCount = count;
+                if (Shot(countShot, now)) pending = true;
                 if (now < nextEdge || (!Active && !pending)) return false;
                 Active = !Active;
                 if (Active) pending = false;

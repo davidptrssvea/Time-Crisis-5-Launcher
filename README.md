@@ -6,6 +6,10 @@ The launcher and compatibility module run the existing 64-bit Windows version of
 
 Enjoying Time Crisis 5? If you'd like to help me keep testing cabinet setups and improving the launcher, you can [buy me a coffee on Ko-fi](https://ko-fi.com/sveakungen). Contributions are optional. Thanks for playing and sharing your feedback!
 
+## Light gun recoil in v1.0.24
+
+If the game spends a round but the shot counter stays flat, the launcher now sends recoil using the ammo change. Each player is tracked independently. You can also [test both guns before launching](#light-gun-recoil-reload-and-ammo).
+
 ## Keyboard and co-op video in v1.0.23
 
 **Solo** — Select **Aim & Controls → Keyboard**. Use WASD to aim, Space to shoot and T / Y for the pedals. Rebind the directions and buttons below the selector. Keyboard bindings are saved separately from the mouse profile. Fullscreen CRT stretch is available with keyboard aim.
@@ -143,9 +147,17 @@ For a standard mouse, select **Windows mouse**. For a light gun that needs its o
 
 Enable **Recoil, reload and ammo outputs (TCP)** under **Settings → Aim & Controls**, then start the game. Existing recoil settings carry over automatically. Connect Hook of the Reaper to `127.0.0.1:8000` using MAME-style TCP output with the game ID `tc5`. Use the Player 1 signals for solo or LAN on each PC. Local co-op provides both sets of signals.
 
+**Test before playing**
+
+1. Open **Settings → Aim & Controls** and click **Start test**. Use only one output app at a time. The test works even if gameplay outputs are off.
+2. Wait for **Connected**, then press **Test P1** and **Test P2** separately. Each button sends a recoil pulse and deducts one round from a simulated magazine for that player. The test can activate a physical gun.
+3. **Shot sent** confirms TCP output. Check that the correct gun reacts. Click **Stop test** when done. Leaving the tab or starting the game also ends the test. Enable the TCP checkbox and save to use outputs in the game.
+
+If only P1 responds, check which profile your app loaded. HOTR lists two files named `tc5.txt`. For local co-op use **Time Crisis 5: Decompiled** from [Miscellaneous](https://hotr.6bolt.com/pmwiki.php/GameFiles/Miscellaneous) with two players. Check [Player Assignment](https://hotr.6bolt.com/pmwiki.php/Tutorial/PlayerAssignment) and the [Gun4IR COM ports](https://hotr.6bolt.com/pmwiki.php/Tutorial/Gun4IR). If both counters move but the guns stay silent, close any other software using the same ports.
+
 | Hook of the Reaper command | Player 1 | Player 2 | When it updates |
 | --- | --- | --- | --- |
-| `Recoil` | `P1_CtmRecoil` | `P2_CtmRecoil` | The game records a shot. |
+| `Recoil` | `P1_CtmRecoil` | `P2_CtmRecoil` | The shot counter advances or the same weapon spends one round. |
 | `Reload` | `P1_Reload` | `P2_Reload` | The ammo count rises after spending ammo with the same weapon. |
 | `Display_Ammo` | `P1_Ammo` | `P2_Ammo` | The client connects or the current ammo count changes. |
 

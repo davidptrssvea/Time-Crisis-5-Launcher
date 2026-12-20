@@ -218,6 +218,73 @@ function Initialize-TC5SettingsView {
     $gameVolume = $settingsView.FindName('GameVolume')
     $chkFreePlay = $settingsView.FindName('ChkFreePlay')
     $chkRecoilOutput = $settingsView.FindName('ChkRecoilOutput')
+    $testPanel = $settingsView.FindName('RecoilTestPanel')
+    $testToggle = $settingsView.FindName('BtnRecoilTest')
+    $testP1 = $settingsView.FindName('BtnRecoilP1')
+    $testP2 = $settingsView.FindName('BtnRecoilP2')
+    $testStatus = $settingsView.FindName('RecoilTestStatus')
+    $recoilTest = @{ Server = $null; Timer = [Windows.Threading.DispatcherTimer]::new() }
+    $recoilTest.Timer.Interval = [TimeSpan]::FromMilliseconds(150)
+
+    function Stop-RecoilTest {
+        $recoilTest.Timer.Stop()
+        if ($recoilTest.Server) {
+            $recoilTest.Server.Dispose()
+            $recoilTest.Server = $null
+        }
+        $testP1.IsEnabled = $testP2.IsEnabled = $false
+        $testToggle.Content = 'Start test'
+        $testStatus.Text = 'Test stopped. Enable TCP outputs above for gameplay.'
+    }
+
+    function Update-RecoilTest {
+        $server = $recoilTest.Server
+        if (!$server) { return }
+        $testP1.IsEnabled = $testP2.IsEnabled = $server.TestReady
+        $testStatus.Text = if (!$server.ConnectedClients) {
+            'Waiting for an output app on 127.0.0.1:8000. Start HOTR or Output Hooker.'
+        } elseif ($server.ConnectedClients -gt 1) {
+            'Multiple apps connected. Use just one to avoid duplicate recoil.'
+        } elseif ($server.LastTestPlayer) {
+            "P$($server.LastTestPlayer) shot sent. Check the gun for recoil."
+        } else {
+            'Connected. Each player button sends one shot and can activate recoil.'
+        }
+        if ($server.ConnectedClients -gt 1) { $testP1.IsEnabled = $testP2.IsEnabled = $false }
+    }
+
+    if ($pauseEditor) {
+        $testPanel.Visibility = 'Collapsed'
+    } else {
+        $recoilTest.Timer.Add_Tick({ Update-RecoilTest })
+        $testToggle.Add_Click({
+            if ($recoilTest.Server) { Stop-RecoilTest; return }
+            try {
+                Initialize-TC5LocalInput
+                $recoilTest.Server = [TC5LocalCoop.RecoilOutput]::StartTest()
+                $testToggle.Content = 'Stop test'
+                $recoilTest.Timer.Start()
+                Update-RecoilTest
+            } catch {
+                Stop-RecoilTest
+                $failure = $_.Exception.GetBaseException()
+                $testStatus.Text = if ($failure -is [Net.Sockets.SocketException]) {
+                    'Cannot open TCP port 8000. Close any running game or other output server and retry.'
+                } else { $failure.Message }
+            }
+        })
+        foreach ($playerButton in $testP1,$testP2) {
+            $playerButton.Add_Click({
+                param($sender, $eventArgs)
+                if ($recoilTest.Server) {
+                    [void]$recoilTest.Server.TryTest([int]$sender.Tag)
+                    Update-RecoilTest
+                }
+            })
+        }
+        $testPanel.Add_IsVisibleChanged({ if (!$testPanel.IsVisible -and $recoilTest.Server) { Stop-RecoilTest } })
+        $window.Add_Closed({ Stop-RecoilTest })
+    }
     $chkDirectStart = $settingsView.FindName('ChkDirectStart')
     $cmbDifficulty = $settingsView.FindName('CmbDifficulty')
     $cmbTextLanguage = $settingsView.FindName('CmbTextLanguage')
@@ -1003,6 +1070,7 @@ function Initialize-TC5SettingsView {
                 $window.Close()
                 return
             }
+            Stop-RecoilTest
             $status.Text = 'Starting Time Crisis 5…'
             $btnPlay.IsEnabled = $false
             $btnSave.IsEnabled = $false
@@ -1152,6 +1220,7 @@ function Show-TC5Home {
         if (-not $btnCancel.IsEnabled) { return }
         Stop-DevicePicker
         Stop-BindingCapture
+        Stop-RecoilTest
         Update-HomeMode
         $settingsHost.Visibility = 'Collapsed'
         $homeContent.Visibility = 'Visible'

@@ -656,9 +656,23 @@
                                 </StackPanel>
                             </Border>
 
-                            <CheckBox x:Name="ChkRecoilOutput" Content="Recoil, reload and ammo outputs (TCP)" Margin="0,6,0,0"/>
-                            <TextBlock Text="Connect Hook of the Reaper to 127.0.0.1:8000. Each player has separate recoil, reload and ammo signals."
-                                       Foreground="#A1A1AA" TextWrapping="Wrap" Margin="0,2,0,6"/>
+                            <Border Background="#1C1C22" BorderBrush="#2E2E38" BorderThickness="1"
+                                    CornerRadius="4" Padding="12,10" Margin="0,6,0,4">
+                                <StackPanel>
+                                    <CheckBox x:Name="ChkRecoilOutput" Content="Recoil, reload and ammo outputs (TCP)"/>
+                                    <TextBlock Text="Connect one output app to 127.0.0.1:8000. Each player has separate signals."
+                                               Foreground="#A1A1AA" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                    <StackPanel x:Name="RecoilTestPanel" Margin="0,8,0,0">
+                                        <WrapPanel>
+                                            <Button x:Name="BtnRecoilTest" Content="Start test" MinWidth="104" Margin="0,0,6,4"/>
+                                            <Button x:Name="BtnRecoilP1" Content="Test P1" Tag="1" IsEnabled="False" Margin="0,0,6,4"/>
+                                            <Button x:Name="BtnRecoilP2" Content="Test P2" Tag="2" IsEnabled="False" Margin="0,0,0,4"/>
+                                        </WrapPanel>
+                                        <TextBlock x:Name="RecoilTestStatus" Foreground="#D4D4D8" TextWrapping="Wrap"
+                                                   Text="Test before launching. Each press simulates one shot and can activate recoil."/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
 
                             <Border Background="#1C1C22" BorderBrush="#2E2E38" BorderThickness="1"
                                     CornerRadius="4" Padding="12,10" Margin="0,4,0,0">
