@@ -2,6 +2,10 @@
 
 The launcher and compatibility module run the existing 64-bit Windows version of Time Crisis 5. The package comes without game files, JConfig, or TeknoParrot.
 
+## Support the project
+
+Enjoying Time Crisis 5? If you'd like to help me keep testing cabinet setups and improving the launcher, you can [buy me a coffee on Ko-fi](https://ko-fi.com/sveakungen). Contributions are optional. Thanks for playing and sharing your feedback!
+
 ## Keyboard and co-op video in v1.0.23
 
 **Solo** — Select **Aim & Controls → Keyboard**. Use WASD to aim, Space to shoot and T / Y for the pedals. Rebind the directions and buttons below the selector. Keyboard bindings are saved separately from the mouse profile. Fullscreen CRT stretch is available with keyboard aim.
