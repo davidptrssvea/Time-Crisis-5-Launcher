@@ -6,6 +6,10 @@ The launcher and compatibility module run the existing 64-bit Windows version of
 
 Enjoying Time Crisis 5? If you'd like to help me keep testing cabinet setups and improving the launcher, you can [buy me a coffee on Ko-fi](https://ko-fi.com/sveakungen). Contributions are optional. Thanks for playing and sharing your feedback!
 
+## Portable installation
+
+Run the Windows setup and select **Portable installation** to skip creating shortcuts. Choose a writable folder and move the entire folder with the game closed. Keep **tc5-portable.flag** in the game folder. Solo play now uses the local engine configuration in portable mode, matching local co-op. Setup detects an existing portable marker when reinstalling.
+
 ## Arcade launcher
 
 Choose **Game mode** for solo, local co-op or LAN. **Two players** and **LAN play** open the relevant settings. Select **Save** or **Save & Play** to apply your changes.

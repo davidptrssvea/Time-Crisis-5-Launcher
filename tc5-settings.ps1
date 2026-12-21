@@ -584,7 +584,7 @@ function Set-TC5EngineSettings($settings, [string]$GameRoot = $script:TC5Root, [
     Write-TC5File $iniPath ([Text.Encoding]::ASCII.GetBytes($updated))
     # UE3's -NOINI path expects the original version timestamp.
     [IO.File]::SetLastWriteTimeUtc($iniPath, $stamp)
-    $userConfigRoot = if ($Portable) { Join-Path $GameRoot 'TC5\TimeCrisisGame\Config' } else {
+    $userConfigRoot = if ($Portable -or [IO.File]::Exists((Join-Path $GameRoot 'tc5-portable.flag'))) { Join-Path $GameRoot 'TC5\TimeCrisisGame\Config' } else {
         Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\UnrealEngine3\TimeCrisisGame\Config'
     }
     $userConfig = Join-Path $userConfigRoot 'TimeCrisisSystemSettings.ini'
@@ -1030,7 +1030,8 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         $displayArg = if ($windowMode -eq 'Fullscreen') { '-Fullscreen' } else { '-Windowed' }
         $start = [Diagnostics.ProcessStartInfo]::new($script:TC5GamePath)
         $voiceArg = '-VoiceLanguage="{0}"' -f $settings.VoiceLanguage
-        $start.Arguments = "-NOINI -NOSPLASH -Language=$($settings.TextLanguage) $voiceArg $playerArgs $displayArg -ResX=$width -ResY=$height"
+        $homeFlag = if ([IO.File]::Exists((Join-Path $script:TC5Root 'tc5-portable.flag'))) { '-NOHOMEDIR ' } else { '' }
+        $start.Arguments = "${homeFlag}-NOINI -NOSPLASH -Language=$($settings.TextLanguage) $voiceArg $playerArgs $displayArg -ResX=$width -ResY=$height"
         $start.WorkingDirectory = [IO.Path]::GetDirectoryName($script:TC5GamePath)
         $start.UseShellExecute = $false
         $start.EnvironmentVariables['OPENSSL_CONF'] = $sslCnf

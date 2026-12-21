@@ -45,7 +45,7 @@ internal sealed class Setup : Form
     TextBox source;
     Button install;
     Label status;
-    CheckBox shortcut;
+    CheckBox shortcut,portable;
     Panel track,bar;
     string game="";
     bool busy;
@@ -158,9 +158,21 @@ internal sealed class Setup : Form
         location.AutoEllipsis=true;
         source.TextChanged+=delegate{location.Text=source.Text.Trim().Length==0?"Choose a game folder above.":GameFolder(source.Text);};
 
-        shortcut=new CheckBox{Bounds=Box(33,441,610,28),Text="  Create a desktop shortcut",Checked=true,
+        shortcut=new CheckBox{Bounds=Box(33,441,290,28),Text="  Create a desktop shortcut",Checked=true,
             Font=Face(14),ForeColor=Color.White};
         Controls.Add(shortcut);
+        portable=new CheckBox{Bounds=Box(330,441,325,28),Text="  Portable installation (no shortcuts)",
+            Font=Face(14),ForeColor=bright};
+        Controls.Add(portable);
+        portable.CheckedChanged+=delegate{
+            shortcut.Enabled=!portable.Checked;
+            Report(portable.Checked?"Move the whole game folder to keep your settings and saves.":"The game will be added to the Start menu.");
+        };
+        source.TextChanged+=delegate{
+            bool existing=IsPortable(source.Text);
+            portable.Enabled=!existing;
+            if(existing)portable.Checked=true;
+        };
         status=Caption("Close Time Crisis 5 before installing. Your game files stay in place.",32,469,616,40,14,muted);
         track=new Panel{Bounds=Box(34,512,612,3),BackColor=field};
         bar=new Panel{BackColor=accent,Bounds=Box(0,0,0,3)};
@@ -170,6 +182,11 @@ internal sealed class Setup : Form
         CancelButton=ActionButton("Close",34,526,108,40,field,delegate{Close();});
         AcceptButton=install;
         FormClosing+=delegate(object s,FormClosingEventArgs e){if(busy && e.CloseReason==CloseReason.UserClosing)e.Cancel=true;};
+    }
+
+    static bool IsPortable(string text){
+        string folder=GameFolder(text);
+        return Directory.Exists(folder) && File.Exists(Path.Combine(folder,"tc5-portable.flag"));
     }
 
     static string GameFolder(string text){
@@ -212,7 +229,9 @@ internal sealed class Setup : Form
             bar.Width=track.Width/5;
             await Task.Run(()=>Install(folder,null));
             game=Path.Combine(folder,"Play Time Crisis 5.exe");
-            status.Text=CreateShortcuts(game,
+            if(portable.Checked && !File.Exists(Path.Combine(folder,"tc5-portable.flag")))
+                using(File.Create(Path.Combine(folder,"tc5-portable.flag"))){}
+            status.Text=portable.Checked ? "Portable installation complete. Open the game from this folder." : CreateShortcuts(game,
                 Environment.GetFolderPath(Environment.SpecialFolder.Programs,Environment.SpecialFolderOption.DoNotVerify),
                 shortcut.Checked?Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory):null);
             status.ForeColor=bright;
@@ -229,6 +248,7 @@ internal sealed class Setup : Form
                 foreach(Control c in Controls)if(c is Button||c is CheckBox)c.Enabled=true;
             }
             ((Button)CancelButton).Enabled=true;
+            if(game==""){shortcut.Enabled=!portable.Checked;portable.Enabled=!IsPortable(source.Text);}
             install.Enabled=true;
             install.Text=game==""?"Install":"Launch";
         }
