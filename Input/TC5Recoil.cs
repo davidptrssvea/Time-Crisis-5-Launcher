@@ -17,7 +17,50 @@ namespace TC5LocalCoop
         private static readonly long PulseTicks = Stopwatch.Frequency * 30 / 1000;
         private readonly TcpListener listener = new TcpListener(IPAddress.Loopback, Port);
         private readonly List<TcpClient> clients = new List<TcpClient>();
-        private readonly List<CabinetShots> cabinets = new List<CabinetShots>();
+        // The TCP session can precede both game processes. Publish the entire
+        // array once so the output thread never sees a half-attached pair.
+        private volatile CabinetShots[] cabinets;
+        private readonly int players;
+        private readonly OutputLog log;
+        private readonly object attachment = new object();
+        private int connections;
+        private int disconnections;
+        private int connectionGeneration;
+
+        [DllImport("winmm.dll")]
+        private static extern uint timeBeginPeriod(uint period);
+        [DllImport("winmm.dll")]
+        private static extern uint timeEndPeriod(uint period);
+
+        private sealed class OutputLog
+        {
+            private readonly Stopwatch clock = Stopwatch.StartNew();
+            private readonly object gate = new object();
+            private string file;
+
+            public OutputLog(string path)
+            {
+                if (String.IsNullOrEmpty(path)) return;
+                try
+                {
+                    File.WriteAllText(path, "TC5 v1.0.26-hotr.1 | TCP only. Gun and COM port status unknown.\r\n");
+                    file = path;
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+
+            public void Write(string text)
+            {
+                lock (gate)
+                {
+                    if (file == null) return;
+                    try { File.AppendAllText(file, clock.ElapsedMilliseconds + " ms  " + text + "\r\n"); }
+                    catch (IOException) { file = null; }
+                    catch (UnauthorizedAccessException) { file = null; }
+                }
+            }
+        }
         private readonly Thread worker;
         private volatile bool stopping;
 
@@ -38,7 +81,7 @@ namespace TC5LocalCoop
             }
         }
 
-        public static RecoilOutput StartTest() { return new RecoilOutput(null, true); }
+        public static RecoilOutput StartTest() { return new RecoilOutput(2, null, true, null); }
 
         public bool TryTest(int player)
         {
@@ -46,67 +89,153 @@ namespace TC5LocalCoop
             return Interlocked.CompareExchange(ref testRequest, player, 0) == 0;
         }
 
-        public RecoilOutput(Process[] games) : this(games, false) { }
+        public RecoilOutput(Process[] games) : this(games == null ? 0 : games.Length, games, false, null) { }
 
-        private RecoilOutput(Process[] games, bool test)
+        public static RecoilOutput StartSession(int players, string logPath)
         {
-            if (!test && (games == null || games.Length < 1 || games.Length > 2))
-                throw new ArgumentException("Recoil output needs one or two game processes.");
+            return new RecoilOutput(players, null, false, logPath);
+        }
 
+        private RecoilOutput(int playerCount, Process[] games, bool test, string path)
+        {
+            if (playerCount < 1 || playerCount > 2)
+                throw new ArgumentException("Recoil output needs one or two players.");
+            players = playerCount;
+            log = new OutputLog(path);
             try
             {
                 if (test) testAmmo = new int[] { 99, 99 };
-                else foreach (Process game in games) cabinets.Add(new CabinetShots(game));
+                if (games != null) Attach(games);
                 listener.Server.ExclusiveAddressUse = true;
                 listener.Start(MaxClients);
+                log.Write("Listening 127.0.0.1:8000 players=" + players);
                 worker = new Thread(Poll) { IsBackground = true, Name = "Time Crisis 5 recoil output" };
                 worker.Start();
             }
-            catch
+            catch (Exception error)
             {
+                log.Write("Startup failed: " + error.GetType().Name + " code=" + error.HResult);
                 listener.Stop();
-                foreach (CabinetShots cabinet in cabinets) cabinet.Dispose();
+                if (cabinets != null) foreach (CabinetShots cabinet in cabinets) cabinet.Dispose();
                 throw;
             }
         }
 
+        // Give a running output app time to open its serial devices. TCP cannot
+        // acknowledge the physical handshake. No receiver must not block launch.
+        public void PrepareLaunch()
+        {
+            var wait = Stopwatch.StartNew();
+            long since = -1;
+            int generation = 0;
+            while (!stopping && wait.ElapsedMilliseconds < 3000)
+            {
+                int current = Volatile.Read(ref connectionGeneration);
+                if (connected == 0) since = -1;
+                else if (since < 0 || current != generation)
+                {
+                    generation = current;
+                    since = wait.ElapsedMilliseconds;
+                }
+                else if (wait.ElapsedMilliseconds - since >= 500) break;
+                Thread.Sleep(20);
+            }
+            log.Write("Launching game. TCP clients=" + connected + " wait_ms=" + wait.ElapsedMilliseconds);
+        }
+
+        public void Attach(Process[] games)
+        {
+            if (testAmmo != null || games == null || games.Length != players)
+                throw new ArgumentException("Unexpected game process count.");
+            lock (attachment)
+            {
+                if (stopping || cabinets != null) throw new InvalidOperationException("Output session unavailable.");
+                var next = new CabinetShots[players];
+                try
+                {
+                    for (int i = 0; i < players; i++) next[i] = new CabinetShots(games[i]);
+                }
+                catch (Exception error)
+                {
+                    foreach (CabinetShots cabinet in next) if (cabinet != null) cabinet.Dispose();
+                    log.Write("Attach failed: " + error.GetType().Name + " code=" + error.HResult);
+                    throw;
+                }
+                log.Write("Game attached players=" + players + " TCP clients=" + connected);
+                cabinets = next;
+            }
+        }
+
+        private void Summary(CabinetShots[] active)
+        {
+            if (active == null) return;
+            for (int i = 0; i < active.Length; i++)
+                log.Write("P" + (i + 1) + " " + active[i].Stats());
+        }
+
         private void Poll()
         {
+            bool fineTimer = false;
+            long checkClients = 0, report = 0;
             try
             {
                 while (!stopping)
                 {
-                    if (testAmmo != null)
+                    long now = Stopwatch.GetTimestamp();
+                    if (testAmmo != null || now >= checkClients)
                     {
                         RemoveDisconnected();
                         connected = clients.Count;
-                        // Never queue a pulse for a later connection.
-                        if (Volatile.Read(ref testRequest) != 0) RunTestShot();
+                        checkClients = now + Stopwatch.Frequency / 5;
                     }
+                    if (testAmmo != null && Volatile.Read(ref testRequest) != 0) RunTestShot();
                     if (listener.Pending()) AcceptClient();
-                    long now = Stopwatch.GetTimestamp();
-                    for (int player = 0; player < cabinets.Count; player++)
+                    CabinetShots[] active = cabinets;
+                    if (active == null) { Thread.Sleep(5); continue; }
+                    if (report == 0)
                     {
-                        CabinetShots cabinet = cabinets[player];
+                        fineTimer = timeBeginPeriod(1) == 0;
+                        log.Write("High resolution timer=" + fineTimer);
+                    }
+                    now = Stopwatch.GetTimestamp();
+                    for (int player = 0; player < active.Length; player++)
+                    {
+                        CabinetShots cabinet = active[player];
                         int ammo = cabinet.Ammo;
                         bool reloading = cabinet.Reloading;
                         cabinet.UpdateAmmo(now);
-                        if (cabinet.Update(now)) Broadcast(Signal(player, "CtmRecoil", cabinet.Active ? 1 : 0));
-                        if (cabinet.Ammo != ammo) Broadcast(Signal(player, "Ammo", cabinet.Ammo));
-                        if (cabinet.Reloading != reloading) Broadcast(Signal(player, "Reload", cabinet.Reloading ? 1 : 0));
+                        bool edge = cabinet.Update(now);
+                        // Deliver simultaneous recoil and ammo changes in one write.
+                        string packet = null;
+                        if (edge) packet = Signal(player, "CtmRecoil", cabinet.Active ? 1 : 0);
+                        if (cabinet.Ammo != ammo) packet += Signal(player, "Ammo", cabinet.Ammo);
+                        if (cabinet.Reloading != reloading) packet += Signal(player, "Reload", cabinet.Reloading ? 1 : 0);
+                        if (packet != null) Broadcast(packet);
+                        if (edge && cabinet.Active && clients.Count > 0) cabinet.Sent++;
                     }
-                    Thread.Sleep(5);
+                    if (now >= report)
+                    {
+                        Summary(active);
+                        report = now + Stopwatch.Frequency * 15;
+                    }
+                    Thread.Sleep(2);
                 }
             }
-            catch (SocketException error) { Trace.TraceWarning("Time Crisis 5 recoil output: " + error.Message); }
+            catch (SocketException error) { log.Write("Socket error=" + error.SocketErrorCode); }
             finally
             {
-                stopping = true;
-                connected = 0;
-                Broadcast((testAmmo == null ? Snapshot(true) : "") + "mame_stop = 1\rmame_start = ___empty\r");
-                foreach (TcpClient client in clients) client.Close();
-                listener.Stop();
-                foreach (CabinetShots cabinet in cabinets) cabinet.Dispose();
+                if (fineTimer) timeEndPeriod(1);
+                lock (attachment)
+                {
+                    stopping = true;
+                    Broadcast((testAmmo == null ? Snapshot(true) : "") + "mame_stop = 1\rmame_start = ___empty\r");
+                    Summary(cabinets);
+                    log.Write("Stopped connections=" + connections + " lost=" + disconnections + " at_exit=" + clients.Count);
+                    connected = 0;
+                    foreach (TcpClient client in clients) client.Close();
+                    listener.Stop();
+                    if (cabinets != null) foreach (CabinetShots cabinet in cabinets) cabinet.Dispose();
+                }
             }
         }
 
@@ -137,9 +266,17 @@ namespace TC5LocalCoop
                 }
                 catch (SocketException) { }
                 clients[index].Close();
-                clients.RemoveAt(index);
+                RemoveClient(index, "disconnected");
             }
             if (clients.Count == 0) lastTestPlayer = 0;
+        }
+
+        private void RemoveClient(int index, string reason)
+        {
+            clients.RemoveAt(index);
+            disconnections++;
+            connected = clients.Count;
+            log.Write("Client " + reason + " remaining=" + connected);
         }
 
         private void AcceptClient()
@@ -150,19 +287,27 @@ namespace TC5LocalCoop
             client.NoDelay = true;
             client.SendTimeout = 20;
             string start = "mame_stop = 1\rmame_start = tc5\r" + Snapshot(false);
-            if (Send(client, Encoding.ASCII.GetBytes(start))) clients.Add(client);
+            if (Send(client, Encoding.ASCII.GetBytes(start)))
+            {
+                clients.Add(client);
+                Interlocked.Increment(ref connectionGeneration);
+                connected = clients.Count;
+                connections++;
+                log.Write("Sent mame_start=tc5 clients=" + connected + " game_attached=" + (cabinets != null));
+            }
+            else log.Write("Client greeting write failed");
         }
 
         private string Snapshot(bool stoppingSession)
         {
             // A new connection gets current ammo without replaying old pulses.
             var snapshot = new StringBuilder();
-            int players = testAmmo == null ? cabinets.Count : testAmmo.Length;
+            CabinetShots[] active = cabinets;
             for (int player = 0; player < players; player++)
             {
                 snapshot.Append(Signal(player, "CtmRecoil", 0));
                 snapshot.Append(Signal(player, "Reload", 0));
-                snapshot.Append(Signal(player, "Ammo", stoppingSession ? 0 : testAmmo != null ? testAmmo[player] : cabinets[player].Ammo));
+                snapshot.Append(Signal(player, "Ammo", stoppingSession ? 0 : testAmmo != null ? testAmmo[player] : active == null ? 0 : active[player].Ammo));
             }
             return snapshot.ToString();
         }
@@ -176,7 +321,7 @@ namespace TC5LocalCoop
         {
             byte[] data = Encoding.ASCII.GetBytes(message);
             for (int index = clients.Count - 1; index >= 0; index--)
-                if (!Send(clients[index], data)) clients.RemoveAt(index);
+                if (!Send(clients[index], data)) RemoveClient(index, "write failed");
         }
 
         private static bool Send(TcpClient client, byte[] data)
@@ -252,6 +397,16 @@ namespace TC5LocalCoop
             private int previousCount;
             private long nextEdge;
             private bool pending;
+            private long expires;
+            private int shots, pulses, skipped, drops, reloads;
+            private long pulseStart, maxPulse;
+            public int Sent;
+            public string Stats()
+            {
+                return "rounds=" + drops + " detected=" + shots + " pulses=" + pulses +
+                    " sent=" + Sent + " skipped=" + skipped + " reloads=" + reloads +
+                    " longest_ms=" + (maxPulse * 1000 / Stopwatch.Frequency);
+            }
             public bool Active { get; private set; }
 
             public CabinetShots(Process game)
@@ -312,11 +467,13 @@ namespace TC5LocalCoop
                     // The results counter can stay at zero in co-op. Only use a
                     // single round spent on the same HUD and weapon as evidence.
                     ammoShot = Ammo - ammo == 1;
+                    if (ammoShot) drops++;
                     spentAmmo = true;
                 }
                 else if (spentAmmo && ammo > Ammo)
                 {
                     // A refill after expenditure includes the transition from an empty magazine.
+                    reloads++;
                     reloadUntil = now + PulseTicks;
                     spentAmmo = false;
                 }
@@ -338,10 +495,20 @@ namespace TC5LocalCoop
                 bool countShot = hasCount && count >= 0 && manager == previousManager && count - previousCount == 1;
                 previousManager = hasCount && count >= 0 ? manager : IntPtr.Zero;
                 previousCount = count;
-                if (Shot(countShot, now)) pending = true;
+                // Bound the backlog to one round and discard stale events after
+                // stalls. Preserve both the 30 ms high and 30 ms low intervals.
+                if (pending && now >= expires) { skipped++; pending = false; }
+                if (Shot(countShot, now))
+                {
+                    shots++;
+                    if (pending) skipped++;
+                    pending = true;
+                    expires = now + PulseTicks * 3;
+                }
                 if (now < nextEdge || (!Active && !pending)) return false;
                 Active = !Active;
-                if (Active) pending = false;
+                if (Active) { pending = false; pulses++; pulseStart = now; }
+                else maxPulse = Math.Max(maxPulse, now - pulseStart);
                 nextEdge = now + PulseTicks;
                 return true;
             }

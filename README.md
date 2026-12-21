@@ -2,6 +2,16 @@
 
 The launcher and compatibility module run the existing 64-bit Windows version of Time Crisis 5. The package comes without game files, JConfig, or TeknoParrot.
 
+## HOTR test build v1.0.26-hotr.1
+
+This optional test build is based on v1.0.25. It starts the local TCP output server before the game and input helper, allows up to three seconds for a receiver, and keeps the connection open as the game starts. Rapid fire uses finer polling with a 30 ms pulse and a minimum 30 ms off period. Old pending shots expire after a stall.
+
+Start HOTR with Output Hooker closed. Enable **Recoil, reload and ammo outputs (TCP)** under **Settings → Aim & Controls** and launch directly without using the test buttons. Try three handgun shots, then a short burst. Check whether each gun vibrates on startup and kicks in play.
+
+After exiting, share **Logs/latest-outputs.log** with your results in [issue #18](https://github.com/davidptrssvea/Time-Crisis-5-Launcher/issues/18). It records relative times, connection events and counts per player. **sent** counts pulses written to at least one TCP client. The log cannot identify the receiving app, verify COM ports or confirm physical recoil. It is local and replaced on the next launch with outputs enabled.
+
+Run the [stable installer](https://github.com/davidptrssvea/Time-Crisis-5-Launcher/releases/tag/v1.0.25) against the same game folder to return to v1.0.25. The updater continues to check stable releases.
+
 ## Support the project
 
 Enjoying Time Crisis 5? If you'd like to help me keep testing cabinet setups and improving the launcher, you can [buy me a coffee on Ko-fi](https://ko-fi.com/sveakungen). Contributions are optional. Thanks for playing and sharing your feedback!

@@ -1134,7 +1134,7 @@ function Show-TC5Home {
     $mode = $window.FindName('HomeMode')
     $homeStatus = $window.FindName('HomeStatus')
     $update = $window.FindName('HomeUpdate')
-    $update.Content = "Check for updates  /  v$script:TC5Version"
+    $update.Content = "Check for updates  /  v$script:TC5DisplayVersion"
     $localButton = $window.FindName('HomeLocal')
     $lanButton = $window.FindName('HomeLan')
     $gameButton = $window.FindName('HomeGame')

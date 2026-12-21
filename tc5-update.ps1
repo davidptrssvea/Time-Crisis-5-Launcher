@@ -1,5 +1,7 @@
 param([int]$WaitFor = 0, [string]$Package, [string]$Digest)
+# Compare with the stable base so the next stable release is still offered.
 $script:TC5Version = '1.0.25'
+$script:TC5DisplayVersion = '1.0.26-hotr.1'
 
 function Get-TC5Update([version]$Installed = $script:TC5Version) {
     $ErrorActionPreference = 'Stop'

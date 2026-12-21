@@ -1061,6 +1061,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         Write-TC5Log "Text language: $($settings.TextLanguage). Voice language: $($settings.VoiceLanguage)."
         Write-TC5Log "Game mode: $($settings.GameMode). Mouse sensitivity: $mouseSensitivity%. Free Play: $($settings.FreePlay)."
         Write-TC5Log "Render: $($width)x$height. Cap: $($settings.FrameCap). Low latency: $($settings.LowLatency). Sinden: $($settings.SindenBorder). Side: $($playerArgs.Split(" ")[0])"
+        if ($settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput 1 }
         if (-not $routed) {
             $aim = [Diagnostics.ProcessStartInfo]::new($inputExe)
             $aim.Arguments = '-target=es3 -rom=tc5'
@@ -1096,7 +1097,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         Write-TC5Log "Game window available after $([Math]::Round($elapsed.Elapsed.TotalSeconds, 1)) s."
 
         $gameWindow = $game.MainWindowHandle
-        if ($settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput @($game) }
+        if ($recoil) { Connect-TC5RecoilOutput $recoil @($game) }
         if ($routed) {
             $profile = [ordered]@{}
             foreach ($key in $settings.Gamepad.Keys) { $profile[$key] = $settings.Gamepad[$key] }
