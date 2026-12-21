@@ -220,6 +220,9 @@ function Initialize-TC5SettingsView {
     $gameVolume = $settingsView.FindName('GameVolume')
     $chkFreePlay = $settingsView.FindName('ChkFreePlay')
     $chkRecoilOutput = $settingsView.FindName('ChkRecoilOutput')
+    $recoilOnly = $settingsView.FindName('ChkRecoilOnly')
+    $pulseChoice = $settingsView.FindName('RecoilPulseMs')
+    $gapChoice = $settingsView.FindName('RecoilGapMs')
     $testPanel = $settingsView.FindName('RecoilTestPanel')
     $testToggle = $settingsView.FindName('BtnRecoilTest')
     $testP1 = $settingsView.FindName('BtnRecoilP1')
@@ -235,6 +238,7 @@ function Initialize-TC5SettingsView {
             $recoilTest.Server = $null
         }
         $testP1.IsEnabled = $testP2.IsEnabled = $false
+        $recoilOnly.IsEnabled = $pulseChoice.IsEnabled = $gapChoice.IsEnabled = $true
         $testToggle.Content = 'Start test'
         $testStatus.Text = 'Test stopped. Enable TCP outputs above for gameplay.'
     }
@@ -263,7 +267,9 @@ function Initialize-TC5SettingsView {
             if ($recoilTest.Server) { Stop-RecoilTest; return }
             try {
                 Initialize-TC5LocalInput
-                $recoilTest.Server = [TC5LocalCoop.RecoilOutput]::StartTest()
+                $recoilTest.Server = [TC5LocalCoop.RecoilOutput]::StartTest(
+                    [int]$pulseChoice.SelectedItem.Tag, [int]$gapChoice.SelectedItem.Tag, [bool]$recoilOnly.IsChecked)
+                $recoilOnly.IsEnabled = $pulseChoice.IsEnabled = $gapChoice.IsEnabled = $false
                 $testToggle.Content = 'Stop test'
                 $recoilTest.Timer.Start()
                 Update-RecoilTest
@@ -408,6 +414,9 @@ function Initialize-TC5SettingsView {
     Set-ComboByTag ($settingsView.FindName('RedSpeed')) "$($settings.RedSpeed)"
     $chkFreePlay.IsChecked = $settings.FreePlay
     $chkRecoilOutput.IsChecked = $settings.RecoilOutput
+    $recoilOnly.IsChecked = $settings.RecoilOnly
+    Set-ComboByTag $pulseChoice $settings.RecoilPulseMs
+    Set-ComboByTag $gapChoice $settings.RecoilGapMs
     $chkDirectStart.IsChecked = $settings.DirectStart
     Set-ComboByTag $cmbDifficulty $settings.Difficulty
     Set-ComboByTag $cmbTextLanguage $settings.TextLanguage
@@ -980,6 +989,9 @@ function Initialize-TC5SettingsView {
             RedSpeed         = [int](Get-ComboTag ($settingsView.FindName('RedSpeed')))
             FreePlay         = [bool]$chkFreePlay.IsChecked
             RecoilOutput     = [bool]$chkRecoilOutput.IsChecked
+            RecoilOnly       = [bool]$recoilOnly.IsChecked
+            RecoilPulseMs    = [int](Get-ComboTag $pulseChoice)
+            RecoilGapMs      = [int](Get-ComboTag $gapChoice)
             DirectStart      = [bool]$chkDirectStart.IsChecked
             PauseKey         = Get-ComboTag $pauseKeyChoice
             PauseButton      = Get-ComboTag $pauseButtonChoice
@@ -1134,7 +1146,7 @@ function Show-TC5Home {
     $mode = $window.FindName('HomeMode')
     $homeStatus = $window.FindName('HomeStatus')
     $update = $window.FindName('HomeUpdate')
-    $update.Content = "Check for updates  /  v$script:TC5Version"
+    $update.Content = "Check for updates  /  v$script:TC5DisplayVersion"
     $localButton = $window.FindName('HomeLocal')
     $lanButton = $window.FindName('HomeLan')
     $gameButton = $window.FindName('HomeGame')

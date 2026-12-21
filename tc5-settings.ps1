@@ -4,6 +4,8 @@ $script:TC5GamePath = Join-Path $script:TC5Root 'TC5\Binaries\Win64\TimeCrisisGa
 $script:TC5LogPath = Join-Path $script:TC5Root 'Logs\latest-run.log'
 $script:TC5GameHash = 'B2AC73E07C4A731EB50F4B09AA65269FF2642A3167FEC0455FCFD7EC46BBF173'
 $script:TC5Choices = @{
+    RecoilPulseMs = @(20,25,30,35,40)
+    RecoilGapMs = @(10,15,20,25,30)
     RedSpeed = @(100, 75, 50)
     RenderScale = @(75, 85, 100)
     Antialiasing = @('Off', 'MSAA2', 'MSAA4')
@@ -267,6 +269,9 @@ function Get-TC5Settings {
         CoopSafeVideo = $false
         CrtStretch = $false
         RecoilOutput = $false
+        RecoilOnly = $false
+        RecoilPulseMs = 30
+        RecoilGapMs = 15
         DirectStart = $false
         PauseKey = 'Escape'
         PauseButton = 'Menu'
@@ -1062,7 +1067,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         Write-TC5Log "Text language: $($settings.TextLanguage). Voice language: $($settings.VoiceLanguage)."
         Write-TC5Log "Game mode: $($settings.GameMode). Mouse sensitivity: $mouseSensitivity%. Free Play: $($settings.FreePlay)."
         Write-TC5Log "Render: $($width)x$height. Cap: $($settings.FrameCap). Low latency: $($settings.LowLatency). Sinden: $($settings.SindenBorder). Side: $($playerArgs.Split(" ")[0])"
-        if ($settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput 1 }
+        if ($settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput 1 $settings }
         if (-not $routed) {
             $aim = [Diagnostics.ProcessStartInfo]::new($inputExe)
             $aim.Arguments = '-target=es3 -rom=tc5'

@@ -684,6 +684,27 @@
                                     <CheckBox x:Name="ChkRecoilOutput" Content="Recoil, reload and ammo outputs (TCP)"/>
                                     <TextBlock Text="Connect one output app to 127.0.0.1:8000. Each player has separate signals."
                                                Foreground="#B1B2BA" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                    <WrapPanel Margin="0,10,0,4">
+                                        <TextBlock Text="Pulse" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                                        <ComboBox x:Name="RecoilPulseMs" AutomationProperties.Name="Recoil Pulse" Width="105" Margin="0,0,16,4">
+                                            <ComboBoxItem Content="20 ms" Tag="20"/>
+                                            <ComboBoxItem Content="25 ms" Tag="25"/>
+                                            <ComboBoxItem Content="30 ms" Tag="30"/>
+                                            <ComboBoxItem Content="35 ms" Tag="35"/>
+                                            <ComboBoxItem Content="40 ms" Tag="40"/>
+                                        </ComboBox>
+                                        <TextBlock Text="Min. gap" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                                        <ComboBox x:Name="RecoilGapMs" AutomationProperties.Name="Recoil Min. gap" Width="105" Margin="0,0,16,4">
+                                            <ComboBoxItem Content="10 ms" Tag="10"/>
+                                            <ComboBoxItem Content="15 ms" Tag="15"/>
+                                            <ComboBoxItem Content="20 ms" Tag="20"/>
+                                            <ComboBoxItem Content="25 ms" Tag="25"/>
+                                            <ComboBoxItem Content="30 ms" Tag="30"/>
+                                        </ComboBox>
+                                    </WrapPanel>
+                                    <CheckBox x:Name="ChkRecoilOnly" Content="Recoil only (no ammo or reload)"/>
+                                    <TextBlock Text="Use with profiles mapped to CtmRecoil. Leave off for ammo-based profiles."
+                                               Foreground="#B1B2BA" TextWrapping="Wrap" Margin="0,3,0,0"/>
                                     <StackPanel x:Name="RecoilTestPanel" Margin="0,8,0,0">
                                         <WrapPanel>
                                             <Button x:Name="BtnRecoilTest" Content="Start test" MinWidth="104" Margin="0,0,6,4"/>

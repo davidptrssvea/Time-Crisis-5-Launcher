@@ -48,12 +48,13 @@ function Initialize-TC5LocalInput {
     [void][Reflection.Assembly]::LoadFrom((Join-Path $script:TC5Root 'Input\TC5LocalInput.exe'))
 }
 
-function Start-TC5RecoilOutput([int]$Players) {
+function Start-TC5RecoilOutput([int]$Players, $Settings) {
     $output = $null
     try {
         Initialize-TC5LocalInput
         $log = Join-Path (Split-Path -Parent $script:TC5LogPath) 'latest-outputs.log'
-        $output = [TC5LocalCoop.RecoilOutput]::StartSession($Players, $log)
+        $output = [TC5LocalCoop.RecoilOutput]::StartSession($Players, $log,
+            [int]$Settings.RecoilPulseMs, [int]$Settings.RecoilGapMs, [bool]$Settings.RecoilOnly)
         Write-TC5Log 'Recoil output listening on 127.0.0.1:8000 before game launch.'
         $output.PrepareLaunch()
         return $output
@@ -211,7 +212,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
         $localRoot = Join-Path $script:TC5Root 'LocalCoop'
         $profileFile = Join-Path $localRoot 'session-input.json'
         $windows = @()
-        if ($Settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput 2 }
+        if ($Settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput 2 $Settings }
 
         foreach ($side in 1, 2) {
             $bounds = $layout[$side - 1]

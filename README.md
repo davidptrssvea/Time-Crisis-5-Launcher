@@ -2,6 +2,10 @@
 
 The launcher and compatibility module run the existing 64-bit Windows version of Time Crisis 5. The package comes without game files, JConfig, or TeknoParrot.
 
+## Recoil tuning beta v1.0.28-beta.1
+
+This manual test release is based on [v1.0.27](https://github.com/davidptrssvea/Time-Crisis-5-Launcher/releases/tag/v1.0.27). Check for updates still follows stable releases. For [issue #18](https://github.com/davidptrssvea/Time-Crisis-5-Launcher/issues/18), try a 35 ms pulse and 10 ms minimum gap under **Settings → Aim & Controls**. Enable **Recoil only** if your receiver uses CtmRecoil and you want to suppress ammo and reload events. The default is 30 ms with a 15 ms gap and all signals available.
+
 ## Support the project
 
 Enjoying Time Crisis 5? If you'd like to help me keep testing cabinet setups and improving the launcher, you can [buy me a coffee on Ko-fi](https://ko-fi.com/sveakungen). Contributions are optional. Thanks for playing and sharing your feedback!
@@ -16,9 +20,14 @@ Choose **Game mode** for solo, local co-op or LAN. **Two players** and **LAN pla
 
 The quick guide shows default bindings. During play, open the pause menu to check your controls and settings.
 
-## HOTR and TCP outputs in v1.0.27
+## HOTR and TCP outputs
 
-With **Recoil, reload and ammo outputs (TCP)** enabled, the launcher starts the TCP server before the game and input helper. It waits up to three seconds for a receiver and accepts later connections too. Rapid fire uses finer polling, targets 30 ms per pulse with at least 30 ms between pulses, and drops stale queued shots after a stall.
+With **Recoil, reload and ammo outputs (TCP)** enabled, the launcher starts the TCP server before the game and input helper. It waits up to three seconds for a receiver and accepts later connections too. Rapid fire defaults to a 30 ms pulse with a minimum 15 ms gap. The launcher drops stale queued shots after a stall.
+
+- **Pulse** sets the recoil signal duration (20 to 40 ms). **Min. gap** sets the minimum time between the end of one pulse and the start of the next (10 to 30 ms). These are minimum intervals, not a fixed fire rate. To restore the previous timing, select 30 ms for both.
+- If reloads or weapon changes vibrate the gun, try **Recoil only**. This sends only P1/P2 CtmRecoil and the TCP session messages. It leaves out ammo and reload, even at connection and shutdown. Use a receiver profile mapped to CtmRecoil. Turn this option off if the profile needs ammo changes for recoil or a counter.
+- Stop the launcher test before adjusting the options. Save your changes and start a fresh session. The options also apply to both player test buttons. Receiver startup vibrations can still occur.
+- The log records per-player minimum, mean and maximum intervals between recoil starts up to 250 ms apart. They measure launcher timing, not the physical gun.
 
 For testing, open Hook of the Reaper (HOTR) before starting the game. Use one receiver application at a time. The tester in [issue #18](https://github.com/davidptrssvea/Time-Crisis-5-Launcher/issues/18) confirmed recoil on both guns with the preview. Automatic fire can still feel uneven. Depending on your profile, you may also feel vibrations at startup, on reload or when switching weapons.
 
@@ -168,7 +177,7 @@ Enable **Recoil, reload and ammo outputs (TCP)** under **Settings → Aim & Cont
 **Test before playing**
 
 1. Open **Settings → Aim & Controls** and click **Start test**. Use only one output app at a time. The test works even if gameplay outputs are off.
-2. Wait for **Connected**, then press **Test P1** and **Test P2** separately. Each button sends a recoil pulse and deducts one round from a simulated magazine for that player. The test can activate a physical gun.
+2. Wait for **Connected**, then press **Test P1** and **Test P2** separately. Each button sends a recoil pulse and, unless Recoil only is enabled, deducts one round from that player’s simulated magazine. The test can activate a physical gun.
 3. **Shot sent** confirms TCP output. Check that the correct gun reacts. Click **Stop test** when done. Leaving the tab or starting the game also ends the test. Enable the TCP checkbox and save to use outputs in the game.
 
 If only P1 responds, check which profile your app loaded. HOTR lists two files named `tc5.txt`. For local co-op use **Time Crisis 5: Decompiled** from [Miscellaneous](https://hotr.6bolt.com/pmwiki.php/GameFiles/Miscellaneous) with two players. Check [Player Assignment](https://hotr.6bolt.com/pmwiki.php/Tutorial/PlayerAssignment) and the [Gun4IR COM ports](https://hotr.6bolt.com/pmwiki.php/Tutorial/Gun4IR). If both counters move but the guns stay silent, close any other software using the same ports.
@@ -179,7 +188,7 @@ If only P1 responds, check which profile your app loaded. HOTR lists two files n
 | `Reload` | `P1_Reload` | `P2_Reload` | The ammo count rises after spending ammo with the same weapon. |
 | `Display_Ammo` | `P1_Ammo` | `P2_Ammo` | The client connects or the current ammo count changes. |
 
-The recoil and reload signals pulse for about 30 ms. The ammo signal carries the current count, including zero. To avoid duplicate feedback, use `Display_Ammo` for the counter when the separate recoil and reload signals are mapped. [Hook of the Reaper setup](https://hotr.6bolt.com/pmwiki.php/Tutorial/Tutorial) · [Command reference](https://hotr.6bolt.com/pmwiki.php/GameFiles/Commands)
+Reload lasts about 30 ms. Recoil uses the selected pulse length. The ammo signal carries the current count, including zero. To avoid duplicate feedback, use `Display_Ammo` for the counter when the separate recoil and reload signals are mapped. [Hook of the Reaper setup](https://hotr.6bolt.com/pmwiki.php/Tutorial/Tutorial) · [Command reference](https://hotr.6bolt.com/pmwiki.php/GameFiles/Commands)
 
 If another output server is using port 8000, the game can still start and the launcher records the conflict in `Logs/latest-run.log`.
 

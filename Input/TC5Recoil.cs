@@ -14,7 +14,9 @@ namespace TC5LocalCoop
     {
         private const int Port = 8000;
         private const int MaxClients = 4;
-        private static readonly long PulseTicks = Stopwatch.Frequency * 30 / 1000;
+        private static readonly long ReloadTicks = Stopwatch.Frequency * 30 / 1000;
+        private readonly int pulseMs, gapMs;
+        private readonly bool recoilOnly;
         private readonly TcpListener listener = new TcpListener(IPAddress.Loopback, Port);
         private readonly List<TcpClient> clients = new List<TcpClient>();
         // The TCP session can precede both game processes. Publish the entire
@@ -43,7 +45,7 @@ namespace TC5LocalCoop
                 if (String.IsNullOrEmpty(path)) return;
                 try
                 {
-                    File.WriteAllText(path, "TC5 v1.0.27 | TCP only. Gun and COM port status unknown.\r\n");
+                    File.WriteAllText(path, "TC5 v1.0.28-beta.1 | TCP only. Gun and COM port status unknown.\r\n");
                     file = path;
                 }
                 catch (IOException) { }
@@ -83,6 +85,11 @@ namespace TC5LocalCoop
 
         public static RecoilOutput StartTest() { return new RecoilOutput(2, null, true, null); }
 
+        public static RecoilOutput StartTest(int pulseMs, int gapMs, bool recoilOnly)
+        {
+            return new RecoilOutput(2, null, true, null, pulseMs, gapMs, recoilOnly);
+        }
+
         public bool TryTest(int player)
         {
             if (player < 1 || player > 2 || !TestReady) return false;
@@ -96,8 +103,21 @@ namespace TC5LocalCoop
             return new RecoilOutput(players, null, false, logPath);
         }
 
-        private RecoilOutput(int playerCount, Process[] games, bool test, string path)
+        public static RecoilOutput StartSession(int players, string logPath, int pulseMs, int gapMs, bool recoilOnly)
         {
+            return new RecoilOutput(players, null, false, logPath, pulseMs, gapMs, recoilOnly);
+        }
+
+        private RecoilOutput(int playerCount, Process[] games, bool test, string path,
+                             int pulseMs = 30, int gapMs = 15, bool recoilOnly = false)
+        {
+            if (pulseMs < 20 || pulseMs > 40 || pulseMs % 5 != 0)
+                throw new ArgumentOutOfRangeException("pulseMs");
+            if (gapMs < 10 || gapMs > 30 || gapMs % 5 != 0)
+                throw new ArgumentOutOfRangeException("gapMs");
+            this.pulseMs = pulseMs;
+            this.gapMs = gapMs;
+            this.recoilOnly = recoilOnly;
             if (playerCount < 1 || playerCount > 2)
                 throw new ArgumentException("Recoil output needs one or two players.");
             players = playerCount;
@@ -108,7 +128,8 @@ namespace TC5LocalCoop
                 if (games != null) Attach(games);
                 listener.Server.ExclusiveAddressUse = true;
                 listener.Start(MaxClients);
-                log.Write("Listening 127.0.0.1:8000 players=" + players);
+                log.Write("Listening 127.0.0.1:8000 players=" + players +
+                          " pulse_ms=" + pulseMs + " gap_ms=" + gapMs + " recoil_only=" + recoilOnly);
                 worker = new Thread(Poll) { IsBackground = true, Name = "Time Crisis 5 recoil output" };
                 worker.Start();
             }
@@ -153,7 +174,7 @@ namespace TC5LocalCoop
                 var next = new CabinetShots[players];
                 try
                 {
-                    for (int i = 0; i < players; i++) next[i] = new CabinetShots(games[i]);
+                    for (int i = 0; i < players; i++) next[i] = new CabinetShots(games[i], pulseMs, gapMs);
                 }
                 catch (Exception error)
                 {
@@ -208,8 +229,8 @@ namespace TC5LocalCoop
                         // Deliver simultaneous recoil and ammo changes in one write.
                         string packet = null;
                         if (edge) packet = Signal(player, "CtmRecoil", cabinet.Active ? 1 : 0);
-                        if (cabinet.Ammo != ammo) packet += Signal(player, "Ammo", cabinet.Ammo);
-                        if (cabinet.Reloading != reloading) packet += Signal(player, "Reload", cabinet.Reloading ? 1 : 0);
+                        if (!recoilOnly && cabinet.Ammo != ammo) packet += Signal(player, "Ammo", cabinet.Ammo);
+                        if (!recoilOnly && cabinet.Reloading != reloading) packet += Signal(player, "Reload", cabinet.Reloading ? 1 : 0);
                         if (packet != null) Broadcast(packet);
                         if (edge && cabinet.Active && clients.Count > 0) cabinet.Sent++;
                     }
@@ -246,9 +267,10 @@ namespace TC5LocalCoop
             {
                 // Simulate one round, including the ammo change used by ammo-based profiles.
                 if (testAmmo[player] == 0) testAmmo[player] = 99;
-                Broadcast(Signal(player, "CtmRecoil", 1) + Signal(player, "Ammo", --testAmmo[player]));
+                Broadcast(Signal(player, "CtmRecoil", 1) +
+                          (recoilOnly ? "" : Signal(player, "Ammo", --testAmmo[player])));
                 if (clients.Count > 0) lastTestPlayer = player + 1;
-                Thread.Sleep(30);
+                Thread.Sleep(pulseMs);
                 Broadcast(Signal(player, "CtmRecoil", 0));
                 Interlocked.Exchange(ref readyAt, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 2);
             }
@@ -306,6 +328,7 @@ namespace TC5LocalCoop
             for (int player = 0; player < players; player++)
             {
                 snapshot.Append(Signal(player, "CtmRecoil", 0));
+                if (recoilOnly) continue;
                 snapshot.Append(Signal(player, "Reload", 0));
                 snapshot.Append(Signal(player, "Ammo", stoppingSession ? 0 : testAmmo != null ? testAmmo[player] : active == null ? 0 : active[player].Ammo));
             }
@@ -342,6 +365,71 @@ namespace TC5LocalCoop
         {
             stopping = true;
             worker.Join();
+        }
+
+        // One independent pulse train per player. Falling edges must always
+        // precede the next shot, but need not consume a second full pulse.
+        internal sealed class PulseTrain
+        {
+            private readonly long high, low;
+            private long deadline, pulseStart, expires;
+            private bool pending;
+            public bool Active { get; private set; }
+            public int Shots, Pulses, Skipped;
+            public long MaxPulse;
+            private long minInterval = long.MaxValue, maxInterval, totalInterval;
+            private int intervals;
+
+            public PulseTrain(int pulseMs, int gapMs)
+            {
+                high = Stopwatch.Frequency * pulseMs / 1000;
+                low = Stopwatch.Frequency * gapMs / 1000;
+            }
+
+            public bool Step(long now, bool shot)
+            {
+                // Buffer at most one round. Never replay a burst after a stall.
+                if (pending && now >= expires) { Skipped++; pending = false; }
+                if (shot)
+                {
+                    Shots++;
+                    if (pending) Skipped++;
+                    pending = true;
+                    expires = now + Stopwatch.Frequency * 90 / 1000;
+                }
+                if (now < deadline) return false;
+                if (Active)
+                {
+                    Active = false;
+                    MaxPulse = Math.Max(MaxPulse, now - pulseStart);
+                    deadline = now + low;
+                    return true;
+                }
+                if (!pending) return false;
+                long interval = now - pulseStart;
+                // Exclude the gap between bursts from the cadence statistics.
+                if (Pulses > 0 && interval <= Stopwatch.Frequency / 4)
+                {
+                    minInterval = Math.Min(minInterval, interval);
+                    maxInterval = Math.Max(maxInterval, interval);
+                    totalInterval += interval;
+                    intervals++;
+                }
+                pending = false;
+                Active = true;
+                Pulses++;
+                pulseStart = now;
+                deadline = now + high;
+                return true;
+            }
+
+            public string Intervals()
+            {
+                if (intervals == 0) return " burst_intervals=0";
+                return " burst_intervals=" + intervals + " min_ms=" + (minInterval * 1000 / Stopwatch.Frequency) +
+                    " avg_ms=" + (totalInterval * 1000 / Stopwatch.Frequency / intervals) +
+                    " max_ms=" + (maxInterval * 1000 / Stopwatch.Frequency);
+            }
         }
 
         private sealed class CabinetShots : IDisposable
@@ -395,22 +483,20 @@ namespace TC5LocalCoop
             public bool Reloading { get; private set; }
             private IntPtr previousManager;
             private int previousCount;
-            private long nextEdge;
-            private bool pending;
-            private long expires;
-            private int shots, pulses, skipped, drops, reloads;
-            private long pulseStart, maxPulse;
+            private int drops, reloads;
+            private readonly PulseTrain train;
             public int Sent;
             public string Stats()
             {
-                return "rounds=" + drops + " detected=" + shots + " pulses=" + pulses +
-                    " sent=" + Sent + " skipped=" + skipped + " reloads=" + reloads +
-                    " longest_ms=" + (maxPulse * 1000 / Stopwatch.Frequency);
+                return "rounds=" + drops + " detected=" + train.Shots + " pulses=" + train.Pulses +
+                    " sent=" + Sent + " skipped=" + train.Skipped + " reloads=" + reloads +
+                    " longest_ms=" + (train.MaxPulse * 1000 / Stopwatch.Frequency) + train.Intervals();
             }
-            public bool Active { get; private set; }
+            public bool Active { get { return train.Active; } }
 
-            public CabinetShots(Process game)
+            public CabinetShots(Process game, int pulseMs, int gapMs)
             {
+                train = new PulseTrain(pulseMs, gapMs);
                 IntPtr image = game.MainModule.BaseAddress;
                 worldAddress = IntPtr.Add(image, WorldRva);
                 engineAddress = IntPtr.Add(image, EngineRva);
@@ -474,7 +560,7 @@ namespace TC5LocalCoop
                 {
                     // A refill after expenditure includes the transition from an empty magazine.
                     reloads++;
-                    reloadUntil = now + PulseTicks;
+                    reloadUntil = now + ReloadTicks;
                     spentAmmo = false;
                 }
                 Reloading = now < reloadUntil;
@@ -495,22 +581,7 @@ namespace TC5LocalCoop
                 bool countShot = hasCount && count >= 0 && manager == previousManager && count - previousCount == 1;
                 previousManager = hasCount && count >= 0 ? manager : IntPtr.Zero;
                 previousCount = count;
-                // Bound the backlog to one round and discard stale events after
-                // stalls. Preserve both the 30 ms high and 30 ms low intervals.
-                if (pending && now >= expires) { skipped++; pending = false; }
-                if (Shot(countShot, now))
-                {
-                    shots++;
-                    if (pending) skipped++;
-                    pending = true;
-                    expires = now + PulseTicks * 3;
-                }
-                if (now < nextEdge || (!Active && !pending)) return false;
-                Active = !Active;
-                if (Active) { pending = false; pulses++; pulseStart = now; }
-                else maxPulse = Math.Max(maxPulse, now - pulseStart);
-                nextEdge = now + PulseTicks;
-                return true;
+                return train.Step(now, Shot(countShot, now));
             }
 
             public void Dispose() { CloseHandle(process); }

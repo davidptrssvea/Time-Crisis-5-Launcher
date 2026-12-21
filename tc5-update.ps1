@@ -1,5 +1,7 @@
 param([int]$WaitFor = 0, [string]$Package, [string]$Digest)
+# Compare updates against the stable base. Show the beta label separately.
 $script:TC5Version = '1.0.27'
+$script:TC5DisplayVersion = '1.0.28-beta.1'
 
 function Get-TC5Update([version]$Installed = $script:TC5Version) {
     $ErrorActionPreference = 'Stop'
