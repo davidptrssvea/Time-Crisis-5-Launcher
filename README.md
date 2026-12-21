@@ -6,6 +6,12 @@ The launcher and compatibility module run the existing 64-bit Windows version of
 
 Enjoying Time Crisis 5? If you'd like to help me keep testing cabinet setups and improving the launcher, you can [buy me a coffee on Ko-fi](https://ko-fi.com/sveakungen). Contributions are optional. Thanks for playing and sharing your feedback!
 
+## Arcade launcher
+
+Choose **Game mode** for solo, local co-op or LAN. **Two players** and **LAN play** open the relevant settings. Select **Save** or **Save & Play** to apply your changes.
+
+The quick guide shows default bindings. During play, open the pause menu to check your controls and settings.
+
 ## Light gun recoil in v1.0.24
 
 If the game spends a round but the shot counter stays flat, the launcher now sends recoil using the ammo change. Each player is tracked independently. You can also [test both guns before launching](#light-gun-recoil-reload-and-ammo).
@@ -40,8 +46,8 @@ If the game spends a round but the shot counter stays flat, the launcher now sen
 ## Installation
 
 1. Download and run [Time-Crisis-5-Launcher-Setup.exe](https://github.com/davidptrssvea/Time-Crisis-5-Launcher/releases/latest/download/Time-Crisis-5-Launcher-Setup.exe).
-2. Select your existing game folder containing `TC5` and `Data`, then click **Install**. Setup checks the game version and automatically downloads and prepares the input helper. This step requires an internet connection.
-3. Open **Play Time Crisis 5.exe** in the game folder. Setup backs up any launcher files it replaces in `Backups`.
+2. Browse to your existing folder containing `TC5` and `Data` or drop it into **Game files**. You can also select the inner `TC5` folder. No separate BIOS is needed. Confirm the displayed install location and click **Install**. Setup checks the game version and automatically downloads and prepares the input helper. This step requires an internet connection.
+3. Click **Launch**, use **Time Crisis 5** in the Windows Start menu, or open **Play Time Crisis 5.exe** in the game folder. The desktop shortcut is optional. Setup backs up any launcher files it replaces in `Backups`.
 
 [v1.0.3](https://github.com/davidptrssvea/Time-Crisis-5-Launcher/releases/tag/v1.0.3) fixes the “Access to the path is denied” launch error caused by read-only configuration files.
 

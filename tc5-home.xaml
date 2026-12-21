@@ -1,128 +1,131 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Time Crisis 5" Width="1120" Height="662" MinWidth="780" MinHeight="480"
-        WindowStartupLocation="CenterScreen" Background="#111116"
-        FontFamily="Segoe UI" Foreground="#F6F4F2" UseLayoutRounding="True">
+        Title="Time Crisis 5" Width="1096" Height="733" MinWidth="580" MinHeight="395"
+        WindowStartupLocation="CenterScreen" Background="#101114" Foreground="#FAFAFC"
+        FontFamily="Segoe UI" UseLayoutRounding="True">
     <Window.Resources>
-        <Style TargetType="Button">
-            <Setter Property="Background" Value="#25252D"/>
-            <Setter Property="Foreground" Value="#F6F4F2"/>
-            <Setter Property="BorderBrush" Value="#65616A"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontSize" Value="21"/>
+        <Style x:Key="Action" TargetType="Button">
+            <Setter Property="Background" Value="#2B2D34"/>
+            <Setter Property="Foreground" Value="#F6F6F8"/>
+            <Setter Property="FontSize" Value="15"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Height" Value="54"/>
-            <Setter Property="Padding" Value="18,0"/>
-            <Setter Property="Margin" Value="0,0,0,10"/>
-            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="BorderBrush" Value="#555761"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Padding" Value="14,0"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Surface" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="3">
-                            <ContentPresenter x:Name="MenuLabel" Margin="{TemplateBinding Padding}"
-                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="8"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" RecognizesAccessKey="True"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Surface" Property="Background" Value="#134951"/>
-                                <Setter TargetName="Surface" Property="BorderBrush" Value="#77F4FF"/>
-                                <Setter TargetName="Surface" Property="BorderThickness" Value="4"/>
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="#FF9477"/>
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.84"/>
                             </Trigger>
-                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="Surface" Property="Background" Value="#FFDB57"/>
-                                <Setter TargetName="Surface" Property="BorderBrush" Value="#FFF6C5"/>
-                                <Setter TargetName="Surface" Property="BorderThickness" Value="4"/>
-                                <Setter TargetName="MenuLabel" Property="TextElement.Foreground" Value="#17140A"/>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="#FFF2E8"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Surface" Property="Opacity" Value="0.74"/>
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.65"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Surface" Property="Opacity" Value="0.52"/>
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.5"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="Nav" TargetType="Button" BasedOn="{StaticResource Action}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#D7D8E0"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+        </Style>
+        <Style x:Key="Key" TargetType="Border">
+            <Setter Property="Background" Value="#25272E"/>
+            <Setter Property="BorderBrush" Value="#434650"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="7"/>
+            <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="TextElement.FontWeight" Value="SemiBold"/>
+        </Style>
     </Window.Resources>
-
-    <Grid KeyboardNavigation.TabNavigation="Cycle">
-        <Image x:Name="BackgroundShot" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
-        <Rectangle IsHitTestVisible="False">
-            <Rectangle.Fill>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                    <GradientStop Color="#07111116" Offset="0"/>
-                    <GradientStop Color="#19111116" Offset="0.42"/>
-                    <GradientStop Color="#A9111116" Offset="0.62"/>
-                    <GradientStop Color="#FA111116" Offset="0.80"/>
-                    <GradientStop Color="#FF111116" Offset="1"/>
-                </LinearGradientBrush>
-            </Rectangle.Fill>
-        </Rectangle>
-        <Rectangle IsHitTestVisible="False">
-            <Rectangle.Fill>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#39111116" Offset="0"/>
-                    <GradientStop Color="#00111116" Offset="0.38"/>
-                    <GradientStop Color="#11111116" Offset="0.65"/>
-                    <GradientStop Color="#DB111116" Offset="1"/>
-                </LinearGradientBrush>
-            </Rectangle.Fill>
-        </Rectangle>
-        <Border BorderBrush="#40414C" BorderThickness="1" IsHitTestVisible="False"/>
+    <Grid>
         <Viewbox x:Name="HomeContent" Stretch="Uniform">
-            <Grid Width="1120" Height="628">
-                <StackPanel Width="356" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,72,16">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,24">
-                        <TextBlock Text="TIME CRISIS" FontFamily="Arial Black" FontSize="43" FontWeight="Black"
-                                   VerticalAlignment="Center" Foreground="#FCF8F3"/>
-                        <TextBlock Text="5" FontFamily="Arial Black" FontSize="69" FontWeight="Black" Margin="10,-13,0,-13"
-                                   VerticalAlignment="Center" Foreground="#FF635C"/>
+            <Canvas Width="1080" Height="694" Background="#101114">
+                <Border Width="1080" Height="73" Background="#15161B" BorderBrush="#34363D" BorderThickness="0,0,0,1"/>
+                <StackPanel Canvas.Left="31" Canvas.Top="18" Orientation="Horizontal">
+                    <Path Fill="#E8392F" Margin="0,4,-7,0" Data="M0,0 H10 L21,15 10,30 H0 L11,15 Z"/>
+                    <Path Fill="#FF6043" Margin="0,4,-7,0" Data="M0,0 H10 L21,15 10,30 H0 L11,15 Z"/>
+                    <Path Fill="#FFAC83" Margin="0,4,13,0" Data="M0,0 H10 L21,15 10,30 H0 L11,15 Z"/>
+                    <StackPanel>
+                        <TextBlock Text="TC5" FontSize="20" FontFamily="Segoe UI Black"/>
+                        <TextBlock Text="A R C A D E" FontSize="11" Foreground="#FF8869"/>
                     </StackPanel>
-                    <Rectangle Height="2" Width="61" HorizontalAlignment="Left" Fill="#FF635C" Margin="1,0,0,23"/>
-                    <Button x:Name="HomePlay" Content="_Play Arcade" Background="#B82431" BorderBrush="#E2555D"
-                            IsDefault="True" AutomationProperties.Name="Play Arcade"/>
-                    <Button x:Name="HomeSettings" Content="_Settings" AutomationProperties.Name="Settings"/>
-                    <Button x:Name="HomeUpdate" Content="Check for updates" FontSize="17" Height="44"
-                            AutomationProperties.Name="Check for updates"/>
-                    <Button x:Name="HomeQuit" Content="_Quit" Background="#DA1B1B22" AutomationProperties.Name="Quit"/>
-                    <TextBlock x:Name="HomeStatus" Margin="0,7,0,0" FontSize="14" TextWrapping="Wrap" MinHeight="37"
-                               Foreground="#F2B7AE" AutomationProperties.LiveSetting="Polite"/>
                 </StackPanel>
-                <Button Name="CoffeeLink" Style="{x:Null}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                        Margin="0,0,72,16" Height="34" Width="166" Cursor="Hand" FontFamily="Segoe UI" FontSize="14"
-                        ToolTip="Support this project on Ko-fi" AutomationProperties.Name="Buy me a coffee on Ko-fi">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border x:Name="CoffeeFrame" CornerRadius="7" BorderThickness="1" BorderBrush="#80FF9992" Background="#E2191820">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Path Stroke="#FF9992" StrokeThickness="1.5" StrokeLineJoin="Round" Margin="0,0,9,0"
-                                          Data="M1,4 H13 V9 Q13,14 7,14 Q1,14 1,9 Z M13,5 H15 A2.5,2.5 0 0 1 15,10 H13 M0,16 H15 M5,0 V2 M9,0 V2"/>
-                                    <TextBlock Text="Buy me a coffee" Foreground="#F6EDE7" FontWeight="SemiBold"/>
+                <StackPanel Canvas.Left="212" Canvas.Top="12" Orientation="Horizontal" Height="48">
+                    <Button Style="{StaticResource Nav}" x:Name="HomeTab" Width="100" Content="▷   Play" Foreground="#FF8869"/>
+                    <Button Style="{StaticResource Nav}" x:Name="HomeGame" Width="162" Content="▤   Game mode"/>
+                    <Button Style="{StaticResource Nav}" x:Name="HomeSettings" Width="138" Content="⚙   Settings"/>
+                    <Button Style="{StaticResource Nav}" x:Name="HomeHelp" Width="105" Content="?   Help"/>
+                </StackPanel>
+                <Rectangle Canvas.Left="217" Canvas.Top="70" Height="3" Width="90" Fill="#FF6043"/>
+                <Button Style="{StaticResource Nav}" Canvas.Right="28" Canvas.Top="16" Height="40" x:Name="HomeQuit" Content="Quit    ×"/>
+                <Grid Canvas.Left="32" Canvas.Top="95" Width="1016" Height="390">
+                    <Grid.Clip><RectangleGeometry Rect="0,0,1016,390" RadiusX="17" RadiusY="17"/></Grid.Clip>
+                    <Image x:Name="BackgroundShot" Stretch="UniformToFill"/>
+                    <Rectangle>
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#FF24212A" Offset="0"/>
+                                <GradientStop Color="#F81C1D22" Offset="0.30"/>
+                                <GradientStop Color="#001C1D22" Offset="0.57"/>
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+                    <Border BorderBrush="#60535B" BorderThickness="1" CornerRadius="17"/>
+                    <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="29,29,0,0" Width="306">
+                        <TextBlock x:Name="HomeType" Text="LOCAL PLAY" FontWeight="SemiBold" Foreground="#FF9477" FontSize="12"/>
+                        <TextBlock Text="Time Crisis 5" FontSize="33" FontFamily="Segoe UI Black" Margin="-2,4,0,22"/>
+                        <Button Style="{StaticResource Action}" x:Name="ModeCard" Height="68" Background="#C814151A" AutomationProperties.Name="Choose game mode">
+                            <Grid Width="266">
+                                <TextBlock Text="▤" VerticalAlignment="Center" FontSize="24" Foreground="#FF987E"/>
+                                <StackPanel Margin="38,0,16,0">
+                                    <TextBlock Text="GAME MODE" Foreground="#BFC0CA" FontWeight="Normal" FontSize="11"/>
+                                    <TextBlock x:Name="HomeMode" FontSize="15" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
                                 </StackPanel>
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="CoffeeFrame" Property="BorderBrush" Value="#FF9992"/>
-                                    <Setter TargetName="CoffeeFrame" Property="Background" Value="#FF39303B"/>
-                                </Trigger>
-                                <Trigger Property="IsPressed" Value="True"><Setter TargetName="CoffeeFrame" Property="Opacity" Value="0.75"/></Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Button.Template>
-                </Button>
-                <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="32,0,0,28" Padding="12,6"
-                        Background="#B215151C" BorderBrush="#8B6B686C" BorderThickness="1" CornerRadius="2" IsHitTestVisible="False">
-                    <TextBlock x:Name="HomeMode" FontSize="14" FontWeight="SemiBold" Foreground="#F9F4EF"/>
-                </Border>
-            </Grid>
+                                <TextBlock Text="›" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="25"/>
+                            </Grid>
+                        </Button>
+                        <TextBlock x:Name="HomeHint" FontSize="14" TextWrapping="Wrap" Foreground="#D7D8E0" LineHeight="21" Height="46" Margin="0,13,0,9"/>
+                        <Button Style="{StaticResource Action}" x:Name="HomePlay" Height="53" FontSize="18" Foreground="#180C0A" Background="#FF674A" BorderBrush="#FF987B" IsDefault="True"/>
+                        <UniformGrid Rows="1" Height="44" Margin="0,10,0,0">
+                            <Button Style="{StaticResource Action}" x:Name="HomeLocal" Content="Two players" Margin="0,0,5,0"/>
+                            <Button Style="{StaticResource Action}" x:Name="HomeLan" Content="LAN play" Margin="5,0,0,0"/>
+                        </UniformGrid>
+                    </StackPanel>
+                </Grid>
+                <TextBlock Canvas.Left="32" Canvas.Top="508" Text="Quick guide" FontSize="20" FontWeight="SemiBold"/>
+                <Button Style="{StaticResource Nav}" Canvas.Right="22" Canvas.Top="503" x:Name="HomeControls" Content="View controls    ↗" Foreground="#FF9477" Height="39"/>
+                <DockPanel Canvas.Left="32" Canvas.Top="560" Width="1016" Height="40" TextElement.FontSize="14">
+                    <StackPanel Width="206" Orientation="Horizontal"><Border Style="{StaticResource Key}"><TextBlock Text="Shift + T" VerticalAlignment="Center"/></Border><TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Foreground="#CDD0DC" Text="Credit"/></StackPanel>
+                    <StackPanel Width="194" Orientation="Horizontal"><Border Style="{StaticResource Key}"><TextBlock Text="T / Y" VerticalAlignment="Center"/></Border><TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Foreground="#CDD0DC" Text="Pedals"/></StackPanel>
+                    <StackPanel Width="222" Orientation="Horizontal"><Border Style="{StaticResource Key}"><TextBlock Text="Left click" VerticalAlignment="Center"/></Border><TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Foreground="#CDD0DC" Text="Shoot"/></StackPanel>
+                    <StackPanel Width="222" Orientation="Horizontal"><Border Style="{StaticResource Key}"><TextBlock Text="O" VerticalAlignment="Center"/></Border><TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Foreground="#CDD0DC" Text="Weapon"/></StackPanel>
+                    <StackPanel Width="172" Orientation="Horizontal"><Border Style="{StaticResource Key}"><TextBlock x:Name="PauseLabel" Text="Esc" VerticalAlignment="Center"/></Border><TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Foreground="#CDD0DC" Text="Pause"/></StackPanel>
+                </DockPanel>
+                <TextBlock Canvas.Left="32" Canvas.Top="612" x:Name="HomeStatus" Foreground="#FFB49C" FontSize="14" AutomationProperties.LiveSetting="Polite"/>
+                <Rectangle Canvas.Left="32" Canvas.Top="637" Width="1016" Height="1" Fill="#373943"/>
+                <TextBlock Canvas.Left="32" Canvas.Top="655" x:Name="HomeDisplay" Foreground="#C3C6D1" FontSize="13"/>
+                <Button Style="{StaticResource Nav}" Canvas.Left="358" Canvas.Top="645" Height="36" FontSize="13" x:Name="HomeUpdate" Content="Check for updates"/>
+                <Button Style="{StaticResource Nav}" Canvas.Left="599" Canvas.Top="645" Height="36" FontSize="13" x:Name="CoffeeLink" Content="Buy me a coffee"/>
+                <TextBlock Canvas.Right="32" Canvas.Top="655" Text="TIME CRISIS 5    /    ARCADE" Foreground="#AAAEBF" FontSize="12"/>
+            </Canvas>
         </Viewbox>
-        <ContentControl x:Name="SettingsHost" Visibility="Collapsed"
-                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        <ContentControl x:Name="SettingsHost" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
     </Grid>
 </Window>

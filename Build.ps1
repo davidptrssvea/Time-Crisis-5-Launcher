@@ -33,7 +33,7 @@ try {
     }
     $dsCore = Join-Path $helper 'DsCore.dll'
     if (-not (Test-Path -LiteralPath $dsCore -PathType Leaf)) { throw 'InputHelper must contain DsCore.dll.' }
-    foreach ($file in 'tc5-home.xaml','tc5-update.ps1','tc5-menu.xaml','tc5-menu.ps1','tc5-settings.ps1','tc5-local-coop.ps1','tc5-pause.ps1','openssl.cnf','README.md') {
+    foreach ($file in 'tc5-home.xaml','skyline.png','tc5-update.ps1','tc5-menu.xaml','tc5-menu.ps1','tc5-settings.ps1','tc5-local-coop.ps1','tc5-pause.ps1','openssl.cnf','README.md') {
         Copy-Item -LiteralPath (Join-Path $root $file) -Destination $payload
     }
     foreach ($name in [IO.Directory]::GetFiles((Join-Path $root 'Input'))) {

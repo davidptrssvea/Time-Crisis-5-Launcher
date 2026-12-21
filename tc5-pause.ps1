@@ -90,7 +90,7 @@ function Show-TC5PauseMenu($state) {
     $window.MinHeight = 300
     $window.WindowStartupLocation = 'CenterScreen'
     $window.ResizeMode = 'NoResize'
-    $window.Background = '#17171B'
+    $window.Background = '#1C1D22'
     $window.Foreground = '#F4F4F5'
     $ownerHandle = [IntPtr]$state.ReturnWindow
     $menuInterop = [Windows.Interop.WindowInteropHelper]::new($window)
@@ -108,7 +108,9 @@ function Show-TC5PauseMenu($state) {
                     else { 'Game menu' }
     $heading.FontSize = 29
     $heading.FontWeight = 'Bold'
-    [void]$panel.Children.Add($heading)
+    $brand = [Windows.Markup.XamlReader]::Parse('<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Orientation="Horizontal" Margin="0,0,0,8"><StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,13,0"><Path Fill="#F03C2C" Margin="0,0,-6,0" Data="M0,0 H8 L18,14 8,28 H0 L10,14 Z"/><Path Fill="#FF6043" Margin="0,0,-6,0" Data="M0,0 H8 L18,14 8,28 H0 L10,14 Z"/><Path Fill="#FFAC83" Margin="0,0,-6,0" Data="M0,0 H8 L18,14 8,28 H0 L10,14 Z"/></StackPanel></StackPanel>')
+    [void]$brand.Children.Add($heading)
+    [void]$panel.Children.Add($brand)
     if (-not $state.SimulationPaused) {
         $hint = [Windows.Controls.TextBlock]::new()
         $hint.Text = if ($state.CanFreeze) { 'The game could not be paused.' }
@@ -119,22 +121,23 @@ function Show-TC5PauseMenu($state) {
     $actionTemplate = [Windows.Markup.XamlReader]::Parse(@'
 <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
-    <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="#65616A"
-            BorderThickness="1" CornerRadius="4">
+    <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="#535560"
+            BorderThickness="1" CornerRadius="8">
         <ContentPresenter x:Name="MenuLabel" Margin="{TemplateBinding Padding}" HorizontalAlignment="Left"
                           VerticalAlignment="Center"/>
     </Border>
     <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True">
-            <Setter TargetName="Surface" Property="Background" Value="#134951"/>
-            <Setter TargetName="Surface" Property="BorderBrush" Value="#77F4FF"/>
-            <Setter TargetName="Surface" Property="BorderThickness" Value="4"/>
+                                <Setter TargetName="MenuLabel" Property="TextElement.Foreground" Value="#FF8869"/>
+            <Setter TargetName="Surface" Property="Background" Value="#592C29"/>
+            <Setter TargetName="Surface" Property="BorderBrush" Value="#FF8869"/>
+            <Setter TargetName="Surface" Property="BorderThickness" Value="2"/>
         </Trigger>
         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-            <Setter TargetName="Surface" Property="Background" Value="#FFDB57"/>
-            <Setter TargetName="Surface" Property="BorderBrush" Value="#FFF6C5"/>
-            <Setter TargetName="Surface" Property="BorderThickness" Value="4"/>
-            <Setter TargetName="MenuLabel" Property="TextElement.Foreground" Value="#17140A"/>
+            <Setter TargetName="Surface" Property="Background" Value="#FF6043"/>
+            <Setter TargetName="Surface" Property="BorderBrush" Value="#FFC2B5"/>
+            <Setter TargetName="Surface" Property="BorderThickness" Value="2"/>
+            <Setter TargetName="MenuLabel" Property="TextElement.Foreground" Value="#120D0D"/>
         </Trigger>
     </ControlTemplate.Triggers>
 </ControlTemplate>
@@ -145,12 +148,12 @@ function Show-TC5PauseMenu($state) {
         $button.HorizontalContentAlignment = 'Left'
         $button.Padding = '12,0,12,0'
         $button.Height = 54
-        $button.FontSize = 23
+        $button.FontSize = 20
         $button.FontWeight = 'SemiBold'
         $button.Template = $actionTemplate
         $button.Cursor = 'Hand'
         $button.Margin = '0,10,0,0'
-        $button.Background = '#26262D'
+        $button.Background = '#2B2D34'
         $button.Foreground = '#F4F4F5'
         [void]$panel.Children.Add($button)
         $button

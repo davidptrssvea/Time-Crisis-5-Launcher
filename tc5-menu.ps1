@@ -80,7 +80,7 @@ function Invoke-TC5MenuPadButtons([int]$pressed, [object[]]$buttons) {
 function Get-TC5SettingsPadTargets([Windows.DependencyObject]$root) {
     if (-not $root) { return }
     if ($root -is [Windows.FrameworkElement] -and (-not $root.IsVisible -or -not $root.IsEnabled)) { return }
-    if ($root -is [Windows.Controls.Primitives.ButtonBase] -or $root -is [Windows.Controls.ComboBox] -or
+    if ($root -is [Windows.Controls.Primitives.ButtonBase] -or $root -is [Windows.Controls.ListBox] -or $root -is [Windows.Controls.ComboBox] -or
         $root -is [Windows.Controls.Slider] -or $root -is [Windows.Controls.TextBox]) {
         if ($root.Focusable) { $root }
         return
@@ -99,6 +99,7 @@ function Invoke-TC5SettingsPadInput([int]$pressed, $navigation) {
     }
 
     $focus = [Windows.Input.Keyboard]::FocusedElement
+    if ($focus -is [Windows.Controls.ListBoxItem]) { $focus = [Windows.Controls.ItemsControl]::ItemsControlFromItemContainer($focus) }
     $up = $pressed -band [TC5LocalCoop.PadButton]::DPadUp
     $down = $pressed -band [TC5LocalCoop.PadButton]::DPadDown
     $left = $pressed -band [TC5LocalCoop.PadButton]::DPadLeft
@@ -136,9 +137,10 @@ function Invoke-TC5SettingsPadInput([int]$pressed, $navigation) {
     if (($left -or $right) -and $focus -is [Windows.Controls.Slider]) {
         $change = if ($left) { -$focus.SmallChange } else { $focus.SmallChange }
         $focus.Value = [Math]::Max($focus.Minimum,[Math]::Min($focus.Maximum,$focus.Value + $change))
-    } elseif (($left -or $right) -and $focus -is [Windows.Controls.ComboBox]) {
+    } elseif (($left -or $right) -and ($focus -is [Windows.Controls.ComboBox] -or $focus -is [Windows.Controls.ListBox])) {
         $step = if ($left) { -1 } else { 1 }
         $focus.SelectedIndex = [Math]::Max(0, [Math]::Min($focus.Items.Count - 1, $focus.SelectedIndex + $step))
+        if ($focus -is [Windows.Controls.ListBox]) { [void]$focus.SelectedItem.Focus() }
     } elseif ($accept -and $focus -is [Windows.Controls.ComboBox] -and $focus.Items.Count) {
         $navigation.Combo = $focus
         $navigation.ComboIndex = $focus.SelectedIndex
@@ -835,7 +837,7 @@ function Initialize-TC5SettingsView {
     function Update-DisplayStatus {
         $first = Get-ComboTag $displayP1
         $second = Get-ComboTag $displayP2
-        $displayStatus.Foreground = '#FFCE69'
+        $displayStatus.Foreground = '#FF8869'
         if ($displayList.Connected.Count -lt 2) {
             $displayStatus.Text = 'Connect two displays and choose Extend in Windows (Win + P), then refresh displays.'
         } elseif ($first -notin $displayList.Connected -or $second -notin $displayList.Connected) {
@@ -1107,7 +1109,7 @@ function Show-TC5Home {
     $scale = [Math]::Min(1.0, [Math]::Min(($workArea.Width - 40) / $window.Width, ($workArea.Height - 40) / $window.Height))
     $window.Width = [Math]::Max($window.MinWidth, $window.Width * $scale)
     $window.Height = [Math]::Max($window.MinHeight, $window.Height * $scale)
-    $photo = Join-Path $PSScriptRoot 'LauncherAssets\stage-one.jpg'
+    $photo = Join-Path $PSScriptRoot 'skyline.png'
     if ([IO.File]::Exists($photo)) {
         $image = [Windows.Media.Imaging.BitmapImage]::new()
         $image.BeginInit()
@@ -1132,8 +1134,13 @@ function Show-TC5Home {
     $mode = $window.FindName('HomeMode')
     $homeStatus = $window.FindName('HomeStatus')
     $update = $window.FindName('HomeUpdate')
-    $update.Content = "Check for updates  Â-  v$script:TC5Version"
-    $actions = @($play, $options, $update, $quit)
+    $update.Content = "Check for updates  /  v$script:TC5Version"
+    $localButton = $window.FindName('HomeLocal')
+    $lanButton = $window.FindName('HomeLan')
+    $gameButton = $window.FindName('HomeGame')
+    $helpButton = $window.FindName('HomeHelp')
+    $controlsButton = $window.FindName('HomeControls')
+    $actions = @($play, $localButton, $lanButton, $gameButton, $options, $controlsButton, $helpButton, $update, $quit)
     $check = @{ Worker=$null; Pending=$null }
     $poll = [Windows.Threading.DispatcherTimer]::new()
     $poll.Interval = [TimeSpan]::FromMilliseconds(150)
@@ -1186,7 +1193,21 @@ function Show-TC5Home {
         }
         $difficulty = if ($saved.HardMode) { 'Ultimate' } elseif ($saved.Difficulty -eq 'VeryHard') { 'Very Hard' }
                       elseif ($saved.Difficulty -eq 'VeryEasy') { 'Very Easy' } else { $saved.Difficulty }
-        $mode.Text = "$label  /  $difficulty"
+        $mode.Text = $label
+        $network = $saved.GameMode -in 'LanHost','LanJoin'
+        $window.FindName('HomeType').Text = if ($network) { 'NETWORK PLAY' } else { 'LOCAL PLAY' }
+        $window.FindName('HomeDisplay').Text = "$($saved.Resolution)     /     $difficulty     /     $($saved.AimMode)"
+        $window.FindName('PauseLabel').Text = if ($saved.PauseKey -eq 'Escape') { 'Esc' } else { $saved.PauseKey }
+        $localButton.Content = if ($saved.GameMode -eq 'Solo') { 'Two players' } else { 'Solo play' }
+        $play.Content = switch ($saved.GameMode) {
+            LocalCoop { '▷   Start local co-op' }
+            LanHost { '▷   Host LAN game' }
+            LanJoin { '▷   Join LAN game' }
+            default { '▷   Start solo' }
+        }
+        $window.FindName('HomeHint').Text = if ($network) { "Check the link settings on both PCs.`nStart the host before joining." }
+            elseif ($saved.FreePlay) { "Free Play is on. Press a pedal to start.`nRelease the pedal to reload." }
+            else { "Press Shift + T to insert a credit.`nPress a pedal to start." }
     }
 
     $play.Add_Click({
@@ -1227,7 +1248,33 @@ function Show-TC5Home {
         Set-TC5MenuFocus $options
     }
 
-    $options.Add_Click({ Show-LauncherSettings })
+    function Open-HomeTab([int]$index, [string]$preset) {
+        if (-not $options.IsEnabled) { return }
+        Show-LauncherSettings
+        $settingsTabs.SelectedIndex = $index
+        if ($index -eq 2) {
+            if ($preset) { Set-ComboByTag $cmbGameMode $preset }
+            $settingsView.UpdateLayout()
+            $cmbGameMode.BringIntoView()
+            Set-TC5MenuFocus $cmbGameMode
+        } else { Set-TC5MenuFocus $settingsTabs.SelectedItem }
+    }
+    $window.FindName('HomeTab').Add_Click({ [void]$play.Focus() })
+    $window.FindName('ModeCard').Add_Click({ Open-HomeTab 2 })
+    $gameButton.Add_Click({ Open-HomeTab 2 })
+    $localButton.Add_Click({
+        if ((Get-TC5Settings).GameMode -eq 'Solo') { Open-HomeTab 2 'LocalCoop' }
+        else { Open-HomeTab 2 'Solo' }
+    })
+    $lanButton.Add_Click({
+        $role = if ((Get-TC5Settings).GameMode -eq 'LanJoin') { 'LanJoin' } else { 'LanHost' }
+        Open-HomeTab 2 $role
+    })
+    $controlsButton.Add_Click({ Open-HomeTab 1 })
+    $helpButton.Add_Click({
+        [void][Windows.MessageBox]::Show($window, "Start uses your saved mode. Choose Game mode for solo, local co-op or LAN, then Save or Save & Play.`n`nHold T or Y to leave cover. Release to reload. Use View controls to change the default bindings.", 'Time Crisis 5  /  Quick guide')
+    })
+    $options.Add_Click({ Open-HomeTab 0 })
     $quit.Add_Click({ $window.Close() })
     $window.Add_Loaded({
         if ($StartMode -eq 'Settings') { Show-LauncherSettings }
