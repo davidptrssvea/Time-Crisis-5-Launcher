@@ -1,5 +1,5 @@
 param([int]$WaitFor = 0, [string]$Package, [string]$Digest)
-$script:TC5Version = '1.0.26'
+$script:TC5Version = '1.0.27'
 
 function Get-TC5Update([version]$Installed = $script:TC5Version) {
     $ErrorActionPreference = 'Stop'

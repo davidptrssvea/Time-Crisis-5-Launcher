@@ -48,13 +48,27 @@ function Initialize-TC5LocalInput {
     [void][Reflection.Assembly]::LoadFrom((Join-Path $script:TC5Root 'Input\TC5LocalInput.exe'))
 }
 
-function Start-TC5RecoilOutput([Diagnostics.Process[]]$Games) {
+function Start-TC5RecoilOutput([int]$Players) {
+    $output = $null
     try {
         Initialize-TC5LocalInput
-        $output = [TC5LocalCoop.RecoilOutput]::new($Games)
-        Write-TC5Log 'Recoil output listening on 127.0.0.1:8000.'
+        $log = Join-Path (Split-Path -Parent $script:TC5LogPath) 'latest-outputs.log'
+        $output = [TC5LocalCoop.RecoilOutput]::StartSession($Players, $log)
+        Write-TC5Log 'Recoil output listening on 127.0.0.1:8000 before game launch.'
+        $output.PrepareLaunch()
         return $output
     } catch {
+        if ($output) { $output.Dispose() }
+        Write-TC5Log "Recoil output unavailable: $($_.Exception.GetBaseException().Message)"
+    }
+}
+
+function Connect-TC5RecoilOutput($OutputServer, [Diagnostics.Process[]]$Games) {
+    try {
+        $OutputServer.Attach($Games)
+        Write-TC5Log "Recoil output attached. TCP clients: $($OutputServer.ConnectedClients)."
+    } catch {
+        $OutputServer.Dispose()
         Write-TC5Log "Recoil output unavailable: $($_.Exception.GetBaseException().Message)"
     }
 }
@@ -197,6 +211,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
         $localRoot = Join-Path $script:TC5Root 'LocalCoop'
         $profileFile = Join-Path $localRoot 'session-input.json'
         $windows = @()
+        if ($Settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput 2 }
 
         foreach ($side in 1, 2) {
             $bounds = $layout[$side - 1]
@@ -261,7 +276,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             Write-TC5Log "Local co-op P$side started with PID $($game.Id). Window $bounds. Render $($cabinetSettings.Resolution). Safe video: $($Settings.CoopSafeVideo)."
         }
 
-        if ($Settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput ($games.ToArray()) }
+        if ($recoil) { Connect-TC5RecoilOutput $recoil ($games.ToArray()) }
         $router = Start-TC5InputRouter $windows $profiles $profileFile $routerError $fit $Settings.LocalBackground $fill
 
         $timer = [Diagnostics.Stopwatch]::StartNew()

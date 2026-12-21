@@ -16,6 +16,14 @@ Choose **Game mode** for solo, local co-op or LAN. **Two players** and **LAN pla
 
 The quick guide shows default bindings. During play, open the pause menu to check your controls and settings.
 
+## HOTR and TCP outputs in v1.0.27
+
+With **Recoil, reload and ammo outputs (TCP)** enabled, the launcher starts the TCP server before the game and input helper. It waits up to three seconds for a receiver and accepts later connections too. Rapid fire uses finer polling, targets 30 ms per pulse with at least 30 ms between pulses, and drops stale queued shots after a stall.
+
+For testing, open Hook of the Reaper (HOTR) before starting the game. Use one receiver application at a time. The tester in [issue #18](https://github.com/davidptrssvea/Time-Crisis-5-Launcher/issues/18) confirmed recoil on both guns with the preview. Automatic fire can still feel uneven. Depending on your profile, you may also feel vibrations at startup, on reload or when switching weapons.
+
+Check **Logs/latest-outputs.log** after exiting. It records relative times, connection events and counts per player. **sent** counts pulses written to at least one TCP client. The log cannot confirm physical recoil or COM port settings. The next session with outputs enabled replaces this local log.
+
 ## Light gun recoil in v1.0.24
 
 If the game spends a round but the shot counter stays flat, the launcher now sends recoil using the ammo change. Each player is tracked independently. You can also [test both guns before launching](#light-gun-recoil-reload-and-ammo).
