@@ -2,6 +2,14 @@
 
 The launcher and compatibility module run the existing 64-bit Windows version of Time Crisis 5. The package comes without game files, JConfig, or TeknoParrot.
 
+## v1.0.28 · Launcher artwork
+
+Choose **Artwork** on the launcher home screen to use your own background. You can restore the built-in image without changing your game settings.
+
+Use the stable updater or run **Time-Crisis-5-Launcher-Setup.exe**. This stable release does not include the experimental recoil controls from beta.1.
+
+Game files are not included.
+
 ## Support the project
 
 Enjoying Time Crisis 5? If you'd like to help me keep testing cabinet setups and improving the launcher, you can [buy me a coffee on Ko-fi](https://ko-fi.com/sveakungen). Contributions are optional. Thanks for playing and sharing your feedback!
