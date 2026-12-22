@@ -1105,10 +1105,36 @@ function Show-TC5Home {
     $reader = [Xml.XmlNodeReader]::new($xaml)
     try { $window = [Windows.Markup.XamlReader]::Load($reader) }
     finally { $reader.Dispose() }
-    $workArea = [Windows.SystemParameters]::WorkArea
-    $scale = [Math]::Min(1.0, [Math]::Min(($workArea.Width - 40) / $window.Width, ($workArea.Height - 40) / $window.Height))
-    $window.Width = [Math]::Max($window.MinWidth, $window.Width * $scale)
-    $window.Height = [Math]::Max($window.MinHeight, $window.Height * $scale)
+    # Keep launcher geometry independent of the game's display mode.
+    $desk = [Windows.SystemParameters]::WorkArea
+    $fit = [Math]::Min(1.0, [Math]::Min(($desk.Width - 48) / 1080, ($desk.Height - 84) / 694))
+    $window.WindowStyle = 'SingleBorderWindow'
+    $window.WindowState = 'Normal'
+    $window.ResizeMode = 'CanMinimize'
+    $window.Topmost = $false
+    $window.MinWidth = $window.MinHeight = 0
+    $window.ClearValue([Windows.Window]::LeftProperty)
+    $window.ClearValue([Windows.Window]::TopProperty)
+    $window.WindowStartupLocation = 'CenterScreen'
+    $window.Content.Width = [Math]::Floor(1080 * $fit)
+    $window.Content.Height = [Math]::Floor(694 * $fit)
+    $window.SizeToContent = 'WidthAndHeight'
+    $window.Background = '#0E0F1D'
+    # Native Windows caption and system menu, including when artwork is hidden.
+    try {
+        if(!('LauncherUI.ArcadeCaption' -as [type])){
+            Add-Type -Name ArcadeCaption -Namespace LauncherUI -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int bytes);
+'@
+        }
+        $window.Add_SourceInitialized({
+            param($sender,$eventArgs)
+            $handle=[Windows.Interop.WindowInteropHelper]::new($sender).Handle
+            $dark=1
+            [void][LauncherUI.ArcadeCaption]::DwmSetWindowAttribute($handle,20,[ref]$dark,4)
+        })
+    } catch { Write-Verbose $_.Exception.Message }
     $photo = Join-Path $PSScriptRoot 'skyline.png'
     if ([IO.File]::Exists($photo)) {
         $image = [Windows.Media.Imaging.BitmapImage]::new()
@@ -1123,10 +1149,13 @@ function Show-TC5Home {
     $shot=$window.FindName('BackgroundShot')
     $dir=if($env:SVEA_ARTWORK){$env:SVEA_ARTWORK}else{Join-Path $env:LOCALAPPDATA 'Sveakungen Arcade\Artwork\tc5'}
     $backdrop=$window.FindName('Backdrop')
+    if(!$backdrop){$backdrop=[Windows.Controls.Border]::new()}
+    $pictures=[Collections.Generic.List[Windows.Controls.Image]]::new()
     $original=$shot.Source
     $oldBrush=if($backdrop){$backdrop.Background}
     if($env:SVEA_HIDE_DEFAULTS -eq '1'){$original=$null;$oldBrush=$null}
     $reload={
+        $override=$null
         $shot.Source=$original
         if($backdrop){$backdrop.Background=$oldBrush}
         foreach($key in @('launcher','settings')){
@@ -1145,9 +1174,11 @@ function Show-TC5Home {
                     $fill=[Windows.Media.ImageBrush]::new($bmp)
                     $fill.Stretch='UniformToFill'
                     $backdrop.Background=$fill
+                    $override=$bmp
                 }
             }catch{Write-Verbose $_.Exception.Message}
         }
+        foreach($picture in $pictures){$picture.Source=if($override){$override}else{$shot.Source}}
     }.GetNewClosure()
     & $reload
     $artButton=[Windows.Controls.Button]::new()
@@ -1203,8 +1234,26 @@ function Show-TC5Home {
         }
     }
     $artButton.ContextMenu=$artMenu
-    $artButton.Add_Click({$artMenu.IsOpen=$true}.GetNewClosure())
-    [void]$shot.Parent.Children.Add($artButton)
+    $artButton.Add_Click({
+        $artMenu.IsOpen=$true
+    }.GetNewClosure())
+    $resetArt=[Windows.Controls.Button]::new()
+    $resetArt.Content='Reset art'
+    $resetArt.Add_Click({
+        $artMenu.Items[1].RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.MenuItem]::ClickEvent))
+    }.GetNewClosure())
+    $row=$window.FindName('ArtActions')
+    foreach($choice in $artButton,$resetArt){
+        $choice.Style=$window.FindResource('Action')
+        $choice.Width=132
+        $choice.Height=32
+        $choice.Margin='0,0,10,0'
+        $choice.FontSize=14
+        $choice.Foreground='#DED5FA'
+        $choice.Background='#201F36'
+        $choice.BorderBrush='#494463'
+        [void]$row.Children.Add($choice)
+    }
 
     $homeContent = $window.FindName('HomeContent')
     $settingsHost = $window.FindName('SettingsHost')
@@ -1316,7 +1365,116 @@ function Show-TC5Home {
     })
     # Keep both views' event handlers alive in the one window's scope.
     . Initialize-TC5SettingsView
-    $settingsHost.Content = $settingsView
+    # Reuse the game's live settings controls and navigation.
+    $views=@(
+        @{Title='Settings'}
+    )
+    foreach($view in $views){
+        $skin=[Windows.Markup.XamlReader]::Parse(@'
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#0B0C18" TextElement.FontFamily="Segoe UI" TextElement.Foreground="White">
+ <Grid.Resources>
+  <Style x:Key="Command" TargetType="Button">
+   <Setter Property="Background" Value="#292743"/><Setter Property="Foreground" Value="White"/>
+   <Setter Property="FontFamily" Value="Segoe UI Semibold"/><Setter Property="FontSize" Value="16"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="Button">
+     <Border x:Name="Frame" CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="#41434D" BorderThickness="1" Padding="8,0">
+      <Viewbox StretchDirection="DownOnly"><ContentPresenter RecognizesAccessKey="True"/></Viewbox>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#FFAC83"/></Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#FFAC83"/><Setter TargetName="Frame" Property="BorderThickness" Value="2"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value=".72"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
+ </Grid.Resources>
+ <Viewbox>
+  <Canvas Width="1080" Height="694">
+   <Border Width="1080" Height="73" Background="#0E0F1D" BorderBrush="#34324C" BorderThickness="0,0,0,1"/>
+   <StackPanel Canvas.Left="31" Canvas.Top="22" Orientation="Horizontal">
+    <Path Fill="#F03C2C" Margin="0,0,-6,0" Data="M0,0 H8 L18,14 8,28 H0 L10,14 Z"/>
+    <Path Fill="#FF6043" Margin="0,0,-6,0" Data="M0,0 H8 L18,14 8,28 H0 L10,14 Z"/>
+    <Path Fill="#FFAC83" Data="M0,0 H8 L18,14 8,28 H0 L10,14 Z"/>
+   </StackPanel>
+   <TextBlock Canvas.Left="86" Canvas.Top="15" Text="TC5" FontFamily="Segoe UI Black" FontSize="18" Foreground="White"/>
+   <TextBlock Canvas.Left="87" Canvas.Top="40" Text="A R C A D E" FontSize="11" Foreground="#FF6043"/>
+   <Border Canvas.Left="228" Width="123" Height="73" BorderBrush="#FF6043" BorderThickness="0,0,0,3">
+    <TextBlock Text="Settings" VerticalAlignment="Center" HorizontalAlignment="Center" FontFamily="Segoe UI Semibold" FontSize="17" Foreground="#FF6043"/>
+   </Border>
+   <Button x:Name="PickPicture" Canvas.Left="758" Canvas.Top="16" Width="150" Height="41" Content="Settings art" Style="{StaticResource Command}"/>
+   <Button x:Name="ResetPicture" Canvas.Left="919" Canvas.Top="16" Width="129" Height="41" Content="Reset art" Style="{StaticResource Command}"/>
+   <StackPanel x:Name="Rail" Canvas.Left="32" Canvas.Top="95" Width="274">
+    <Grid Height="145" Background="#20212A" ClipToBounds="True">
+     <Image x:Name="Picture" Stretch="UniformToFill"/>
+     <Border><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#00101114" Offset="0.2"/><GradientStop Color="#FA101114" Offset="1"/></LinearGradientBrush></Border.Background></Border>
+     <TextBlock Text="Time Crisis 5" Foreground="White" FontFamily="Segoe UI Black" FontSize="18" Margin="13,0,6,14" VerticalAlignment="Bottom"/>
+    </Grid>
+    <TextBlock Text="ARCADE   /   SETTINGS" Foreground="#FF6043" FontSize="12" FontWeight="SemiBold" Margin="0,20,0,12"/>
+    <StackPanel x:Name="Links"/>
+    <Viewbox x:Name="Tools" Width="274" MaxHeight="298" StretchDirection="DownOnly" Margin="0,8,0,0"/>
+    <TextBlock x:Name="Feedback" TextWrapping="Wrap" Foreground="#CBD1E0" FontSize="14" Margin="0,12,0,0"/>
+   </StackPanel>
+   <Border x:Name="Card" Canvas.Left="330" Canvas.Top="95" Width="718" Height="511" CornerRadius="12" Background="#191A2B" BorderBrush="#383944" BorderThickness="1" Padding="22,16">
+    <DockPanel>
+     <TextBlock x:Name="Heading" DockPanel.Dock="Top" FontFamily="Segoe UI Semibold" FontSize="25" Foreground="White" Margin="0,0,0,14"/>
+     <Grid x:Name="Body"/>
+    </DockPanel>
+   </Border>
+   <Border x:Name="Divider" Canvas.Left="32" Canvas.Top="622" Width="1016" Height="1" Background="#383944"/>
+   <StackPanel x:Name="Commands" Canvas.Left="32" Canvas.Top="637" Orientation="Horizontal"/>
+  </Canvas>
+ </Viewbox>
+</Grid>
+'@)
+        [void]$pictures.Add($skin.FindName('Picture'))
+        $skin.FindName('PickPicture').Add_Click({
+            $artMenu.Items[2].RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.MenuItem]::ClickEvent))
+        }.GetNewClosure())
+        $skin.FindName('ResetPicture').Add_Click({
+            $artMenu.Items[3].RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.MenuItem]::ClickEvent))
+        }.GetNewClosure())
+        $body=$skin.FindName('Body')
+        $card=$skin.FindName('Card')
+        $heading=$skin.FindName('Heading')
+        $heading.Text=$view.Title
+        $heading.Visibility='Collapsed'
+        $skin.FindName('Divider').Visibility='Collapsed'
+        $card.Visibility='Collapsed'
+        $card.Padding='0'
+        $settingsView.Background='Transparent'
+        $settingsView.Child.Margin='0,0,0,10'
+        $settingsTabs.Template=[Windows.Markup.XamlReader]::Parse(@'
+<ControlTemplate TargetType="TabControl" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Grid KeyboardNavigation.TabNavigation="Local">
+  <StackPanel IsItemsHost="True" Width="274" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,190,0,0"/>
+  <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="298,0,0,0"/>
+ </Grid>
+</ControlTemplate>
+'@)
+        $tabSkin=[Windows.Markup.XamlReader]::Parse(@'
+<ControlTemplate TargetType="TabItem" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Border x:Name="Tab" Height="52" CornerRadius="7" Margin="0,0,0,9" Background="#292743" BorderThickness="1" BorderBrush="#41434D">
+  <TextBlock x:Name="Label" Foreground="#FEFDFA" Text="{TemplateBinding Header}" VerticalAlignment="Center" Margin="16,0" FontFamily="Segoe UI Semibold" FontSize="16"/>
+ </Border>
+ <ControlTemplate.Triggers>
+  <Trigger Property="IsSelected" Value="True"><Setter TargetName="Tab" Property="Background" Value="#FF6043"/><Setter TargetName="Label" Property="Foreground" Value="#101114"/></Trigger>
+  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tab" Property="BorderBrush" Value="#FFAC83"/></Trigger>
+  <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Tab" Property="BorderBrush" Value="White"/></Trigger>
+ </ControlTemplate.Triggers>
+</ControlTemplate>
+'@)
+        foreach($tab in $settingsTabs.Items){$tab.Template=$tabSkin;$tab.Margin='0';$tab.Height=61}
+        $settingsView.Width=1016
+        $settingsView.Height=575
+        [Windows.Controls.Canvas]::SetLeft($settingsView,32)
+        [Windows.Controls.Canvas]::SetTop($settingsView,95)
+        [void]$card.Parent.Children.Add($settingsView)
+        $settingsHost.Content=$skin
+    }
+    & $reload
 
     function Show-LauncherSettings {
         $homeContent.Visibility = 'Collapsed'
