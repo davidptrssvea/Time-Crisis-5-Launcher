@@ -1,6 +1,8 @@
 # Time Crisis 5 Launcher for Windows
 
-The launcher and compatibility module run the existing 64-bit Windows version of Time Crisis 5. The package comes without game files, JConfig, or TeknoParrot.
+**Time Crisis 5 Launcher is a standalone Windows launcher and compatibility layer for the arcade game Time Crisis 5.** It reimplements the arcade cabinet's input handling for PC light guns, mice, and gamepads. You can play solo, in local co-op, or over a LAN.
+
+The launcher runs the original 64-bit Windows arcade executable. You need your own game files. The package includes no game files and requires neither JConfig nor TeknoParrot.
 
 ## v1.0.29 · Windowed launcher and settings artwork
 
