@@ -1050,6 +1050,12 @@ function Initialize-TC5SettingsView {
         try {
             Assert-TC5NotRunning
             $inputDir = Join-Path $PSScriptRoot 'Input'
+            foreach ($name in 'DemulShooter_GUI.exe', 'DsCore.dll') {
+                $required = Join-Path $inputDir $name
+                if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
+                    throw "Cannot configure the aim device. Missing file: $required`r`nRun Time-Crisis-5-Launcher-Setup.exe again in this game folder to rebuild the input helper."
+                }
+            }
             $inputConfig = [IO.FileInfo]::new((Join-Path $inputDir 'config.ini'))
             if ($inputConfig.Exists -and $inputConfig.IsReadOnly) { $inputConfig.IsReadOnly = $false }
             Start-Process -FilePath (Join-Path $inputDir 'DemulShooter_GUI.exe') -WorkingDirectory $inputDir | Out-Null
@@ -1270,7 +1276,7 @@ public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref i
     $mode = $window.FindName('HomeMode')
     $homeStatus = $window.FindName('HomeStatus')
     $update = $window.FindName('HomeUpdate')
-    $update.Content = "Check for updates  /  v$script:TC5Version"
+    $update.ToolTip = "Installed version: v$script:TC5Version"
     $localButton = $window.FindName('HomeLocal')
     $lanButton = $window.FindName('HomeLan')
     $gameButton = $window.FindName('HomeGame')
@@ -1547,6 +1553,7 @@ public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref i
 }
 
 try {
+    Add-Type -AssemblyName PresentationCore
     if ($StartMode -eq 'Play') { Start-TC5Game }
     elseif ($StartMode -eq 'Menu' -and $env:SVEA_LAUNCH_MODE -ne 'menu' -and ![Windows.Input.Keyboard]::IsKeyDown([Windows.Input.Key]::LeftShift) -and (Get-TC5Settings).DirectStart) { Start-TC5Game }
     else { Show-TC5Home }

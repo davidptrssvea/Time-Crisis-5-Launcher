@@ -4,6 +4,12 @@
 
 The launcher runs the original 64-bit Windows arcade executable. You need your own game files. The package includes no game files and requires neither JConfig nor TeknoParrot.
 
+## v1.0.30 · Launcher startup and device setup
+
+This version fixes the startup error "Unable to find type [Windows.Input.Keyboard]". If the launcher will not open, run **Time-Crisis-5-Launcher-Setup.exe** in your existing game folder.
+
+The home button now reads **Check for updates**. Hover over it to see the installed version. **Configure aim device** now names missing input helper files and explains how to restore them.
+
 ## v1.0.29 · Windowed launcher and settings artwork
 
 The launcher and settings now share a centered, regular window. You can bring other apps in front of it. Your in-game display mode stays independent.
