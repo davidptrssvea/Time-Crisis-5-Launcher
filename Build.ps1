@@ -30,6 +30,7 @@ function Compile([string]$Compiler, [string[]]$Arguments) {
 }
 
 try {
+    if ($env:GITHUB_ACTIONS) { Write-Host '::notice::Starting pinned input helper build' }
     if ($InputHelper) {
         $helper = (Resolve-Path -LiteralPath $InputHelper).Path
     } else {
@@ -49,8 +50,14 @@ try {
 @if errorlevel 1 exit /b 1
 @cl /nologo /LD /O2 /EHsc /std:c++17 /W4 TC5MouseCompat.cpp /link /DEF:TC5MouseCompat.def /OUT:d3d9.dll user32.lib gdi32.lib
 "@ | Set-Content -LiteralPath (Join-Path $native 'build.cmd') -Encoding ascii
-    $build = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -WorkingDirectory $native -WindowStyle Hidden -ArgumentList @('/d','/c','build.cmd') -RedirectStandardOutput (Join-Path $native 'build.log') -RedirectStandardError (Join-Path $native 'build-error.log') -Wait -PassThru
-    if ($build.ExitCode -ne 0) { Get-Content (Join-Path $native 'build.log'),(Join-Path $native 'build-error.log'); throw 'Native compatibility module failed to build.' }
+    if ($env:GITHUB_ACTIONS) { Write-Host '::notice::Input helper built. Starting native compiler' }
+    # Wait for the compiler command, independently of any long-lived Visual Studio services.
+    Push-Location -LiteralPath $native
+    try {
+        & "$env:SystemRoot\System32\cmd.exe" /d /c build.cmd
+        if ($LASTEXITCODE -ne 0) { throw "Native build failed with exit code $LASTEXITCODE." }
+    } finally { Pop-Location }
+    if ($env:GITHUB_ACTIONS) { Write-Host '::notice::Native compiler finished. Building .NET programs' }
     Copy-Item -LiteralPath (Join-Path $native 'd3d9.dll') -Destination (Join-Path $payload 'TC5\Binaries\Win64\d3d9.dll')
 
     Compile $csc @('/nologo','/target:winexe','/optimize+',"/out:$payload\Play Time Crisis 5.exe","$root\Launcher.cs")
@@ -75,6 +82,7 @@ try {
     $hash = (Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant()
     $checksums = @("$hash  $([IO.Path]::GetFileName($setup))")
     if ($ReviewBundle) {
+        if ($env:GITHUB_ACTIONS) { Write-Host '::notice::Installer built. Packaging RecompLauncher' }
         # Both packages use the same newly compiled payload. Never import an earlier release.
         $versionLine = Select-String -LiteralPath "$root\tc5-update.ps1" -Pattern '^\$script:TC5Version = ''(\d+\.\d+\.\d+)''$'
         if (@($versionLine).Count -ne 1) { throw 'Expected one stable TC5 version.' }
