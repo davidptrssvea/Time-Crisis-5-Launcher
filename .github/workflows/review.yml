@@ -2,6 +2,8 @@ name: TC5 release review
 
 on:
   workflow_dispatch:
+  push:
+    branches: [codex/tc5-release-integrity]
 
 permissions:
   contents: read
