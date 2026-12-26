@@ -4,6 +4,10 @@
 
 The launcher runs the original 64-bit Windows arcade executable. You need your own game files. The package includes no game files and requires neither JConfig nor TeknoParrot.
 
+## v1.0.31-preview.3 - Split-screen Fill on small desktops
+
+For local co-op in Fullscreen Split-Screen (Fill), the launcher now limits the requested 16:9 render size to fit the desktop before the game starts. At 640 x 480 each player still fills 320 x 480, with a 608 x 342 internal image and matching gun coordinates. Solo, Fit and separate displays are unchanged. Please test both players on your cabinet and include the logs listed below if aiming still drifts.
+
 ## v1.0.31-preview.2 - Recoil counter matching
 
 This preview keeps the CRT changes below. When two rounds are fired close together, ammo drops and shot counts can arrive on different polls. The launcher now matches each round separately to prevent an extra recoil pulse. The 45 ms matching window and pulse timing are unchanged.

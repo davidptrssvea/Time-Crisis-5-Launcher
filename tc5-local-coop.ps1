@@ -157,6 +157,13 @@ function Wait-TC5CabinetWindow($Game) {
     throw 'A co-op cabinet did not create its game window.'
 }
 
+# GetCabinetBounds(true) gives half of the physical desktop rounded down
+# to 16 pixels. Leave space for the framed UE3 startup window so Windows
+# does not shrink the backbuffer while the gun still uses the requested size.
+function Get-TC5FillWidth([int]$HalfWidth, [int]$RequestedWidth) {
+    return [Math]::Min($RequestedWidth, 2 * $HalfWidth - 32)
+}
+
 function Start-TC5LocalGame($Settings, $LauncherWindow) {
     $gate = Enter-TC5Session
     $restart = $false
@@ -235,6 +242,10 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
                 $cabinetSettings.ShadowQuality = 'Off'
             } elseif ($separate) {
                 $width = [Math]::Max(640, [Math]::Min($width - ($width % 16), [int][Math]::Floor($height / 9) * 16))
+                $height = [int]($width * 9 / 16)
+            }
+            if ($smallScreen -and $fill) {
+                $width = Get-TC5FillWidth $bounds.Width $width
                 $height = [int]($width * 9 / 16)
             }
             $cabinetSettings.Resolution = "${width}x${height}"
