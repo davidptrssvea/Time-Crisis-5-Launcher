@@ -275,3 +275,5 @@ Install Visual Studio Build Tools with **Desktop development with C++**. The bui
 ```
 
 Use `-InputHelper "C:\TC5-Input"` to reuse an existing development build of the input helper. The build produces the installer and its SHA-256 checksum. Published versions are available under [Releases](https://github.com/davidptrssvea/Time-Crisis-5-Launcher/releases).
+
+See [release verification](RecompLauncher/REVIEW.md) to build and check both Windows packages together.
