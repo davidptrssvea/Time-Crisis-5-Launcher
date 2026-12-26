@@ -250,6 +250,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             $start.EnvironmentVariables['OPENSSL_CONF'] = Join-Path $cabinet 'openssl.cnf'
             $start.EnvironmentVariables['__COMPAT_LAYER'] = 'WIN8RTM HIGHDPIAWARE'
             $start.EnvironmentVariables['TC5_LOCAL_COOP'] = '1'
+            $start.EnvironmentVariables['TC5_CRT_AIM'] = if ($smallScreen -and $fill) { '1' } else { '0' }
             $start.EnvironmentVariables['TC5_SPLIT_FILL'] = if ($smallScreen -or $fill -or $separate -or $Settings.CoopSafeVideo) { '1' } else { '0' }
             if ($smallScreen -or $fill -or $separate -or $Settings.CoopSafeVideo) { $start.EnvironmentVariables['TC5_FILL_VIEWPORT'] = $cabinetSettings.Resolution }
             if ($separate) {

@@ -126,33 +126,57 @@ namespace TC5LocalGame
         return originalBind(socket, address, size);
     }
 
-    inline POINT AimInViewport()
+    inline bool crtAim;
+    inline unsigned aimReports;
+
+    inline POINT MapAim(SIZE size)
     {
-        // Both the Scaleform cursor and the arcade axes use render pixels.
-        // On separate displays Windows may stretch a different-sized frame
-        // to the assigned monitor. Never include the monitor's desktop origin.
-        SIZE size = fillSize;
-        if (size.cx || displayRect.right > displayRect.left) {
-            const DWORD frame = displayFrame.load(std::memory_order_relaxed);
-            if (frame) size = {LOWORD(frame), HIWORD(frame)};
+        return {MulDiv(aimX, size.cx - 1, 65535), MulDiv(aimY, size.cy - 1, 65535)};
+    }
+
+    inline POINT AimInViewport(POINT* menu = nullptr, bool report = false)
+    {
+        RECT client{};
+        SIZE frame = fillSize;
+        if (frame.cx || displayRect.right > displayRect.left) {
+            const DWORD current = displayFrame.load(std::memory_order_relaxed);
+            if (current) frame = {LOWORD(current), HIWORD(current)};
         }
-        if (!size.cx) {
-            RECT client{};
-            GetClientRect(viewport, &client);
-            size = {client.right, client.bottom};
+        if (crtAim || !frame.cx) GetClientRect(viewport, &client);
+        if (!frame.cx) frame = {client.right, client.bottom};
+        if (frame.cx <= 0 || frame.cy <= 0) return {};
+
+        // Scaleform uses the rendered movie. Windows messages and GetCursorPos
+        // use the stretched client, even when a cabinet is on the right.
+        const POINT movie = MapAim(frame);
+        if (menu) *menu = movie;
+        SIZE axes = frame;
+        if (crtAim && TC5MenuAim::gameImage) {
+            // DemulShooter v17.10 Game_Es3Tc5 GUN_MAX_X/Y. The clamp compares
+            // these live bounds, which can differ from the D3D surface.
+            constexpr size_t gunLimits = 0x01697E78;
+            static_assert(gunLimits + sizeof(SIZE) <= TC5MenuAim::EngineAddress);
+            const SIZE limits = TC5MenuAim::Field<SIZE>(TC5MenuAim::gameImage, gunLimits);
+            if (limits.cx >= 320 && limits.cy >= 180 && limits.cx <= 32767 &&
+                limits.cy <= 32767 && limits.cx != limits.cy) axes = limits;
         }
-        if (size.cx <= 0 || size.cy <= 0) return {};
-        const POINT point{
-            MulDiv(aimX, size.cx - 1, 65535),
-            MulDiv(aimY, size.cy - 1, 65535)
-        };
+        const POINT shot = axes.cx == frame.cx && axes.cy == frame.cy ? movie : MapAim(axes);
         if (gameAxes) {
-            gameAxes[0] = point.x;
-            gameAxes[1] = point.y;
-            gameAxes[2] = size.cx;
-            gameAxes[3] = size.cy;
+            gameAxes[0] = shot.x;
+            gameAxes[1] = shot.y;
+            gameAxes[2] = axes.cx;
+            gameAxes[3] = axes.cy;
         }
-        return point;
+        if (crtAim && report && aimReports < 4) {
+            ++aimReports;
+            char line[192]{};
+            sprintf_s(line, "CRT client=%ldx%ld frame=%ldx%ld axes=%ldx%ld aim=%u,%u shot=%ld,%ld\r\n",
+                client.right, client.bottom, frame.cx, frame.cy, axes.cx, axes.cy, aimX, aimY, shot.x, shot.y);
+            TC5HardMode::Log(line);
+        }
+        if (crtAim && client.right > 0 && client.bottom > 0)
+            return MapAim({client.right, client.bottom});
+        return movie;
     }
 
     inline BOOL WINAPI CursorPosition(LPPOINT point)
@@ -175,10 +199,11 @@ namespace TC5LocalGame
         return keys[key] ? static_cast<SHORT>(0x8000) : 0;
     }
 
-    inline LPARAM AimMessagePosition()
+    inline LPARAM AimMessagePosition(bool report = false)
     {
-        const POINT point = AimInViewport();
-        TC5MenuAim::Move(point);
+        POINT movie{};
+        const POINT point = AimInViewport(&movie, report);
+        TC5MenuAim::Move(movie);
         return MAKELPARAM(point.x, point.y);
     }
 
@@ -218,7 +243,7 @@ namespace TC5LocalGame
         if (key == VK_LBUTTON) {
             translated.message = down ? WM_LBUTTONDOWN : WM_LBUTTONUP;
             translated.wParam = down ? MK_LBUTTON : 0;
-            translated.lParam = AimMessagePosition();
+            translated.lParam = AimMessagePosition(down);
             routedClick = translated.message;
             const auto result = dispatch(&translated);
             routedClick = 0;

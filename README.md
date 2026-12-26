@@ -4,6 +4,12 @@
 
 The launcher runs the original 64-bit Windows arcade executable. You need your own game files. The package includes no game files and requires neither JConfig nor TeknoParrot.
 
+## v1.0.31-preview.1 - CRT aim test
+
+This preview separates Windows pointer coordinates, the rendered menu and the game's gun limits for solo CRT stretch and small split-screen Fill layouts. It needs testing on a cabinet.
+
+At 640 x 480, try stationary shots near the center and opposite corners with **Keyboard** and **Vector crosshair**. Check both players in **Fullscreen Split-Screen (Fill)**. If shots drift, include `Logs\latest-hard-mode.log` (solo) or `Logs\latest-hard-mode-p1.log` and `Logs\latest-hard-mode-p2.log` (co-op), plus `Logs\latest-routing.log` after exiting.
+
 ## v1.0.30 · Launcher startup and device setup
 
 This version fixes the startup error "Unable to find type [Windows.Input.Keyboard]". If the launcher will not open, run **Time-Crisis-5-Launcher-Setup.exe** in your existing game folder.

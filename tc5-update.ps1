@@ -1,7 +1,7 @@
 param([int]$WaitFor = 0, [string]$Package, [string]$Digest)
-$script:TC5Version = '1.0.30'
+$script:TC5Version = '1.0.31-preview.1'
 
-function Get-TC5Update([version]$Installed = $script:TC5Version) {
+function Get-TC5Update([version]$Installed = ($script:TC5Version -replace "-preview[.][0-9]+$", "")) {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -11,7 +11,8 @@ function Get-TC5Update([version]$Installed = $script:TC5Version) {
         throw 'Unexpected release metadata.'
     }
     $version = $Matches[1]
-    if ([version]$version -le $Installed) { return }
+    if ([version]$version -lt $Installed -or
+        ([version]$version -eq $Installed -and $script:TC5Version -notlike "$version-preview.*")) { return }
     $file = 'Time-Crisis-5-Launcher-Setup.exe'
     $url = "https://github.com/$repo/releases/download/v$version/$file"
     $assets = @($release.assets | Where-Object { $_.name -ceq $file -and $_.browser_download_url -ceq $url })

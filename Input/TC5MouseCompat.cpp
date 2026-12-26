@@ -512,7 +512,7 @@ namespace
 
     void UpdateDisplayFrame(IDirect3DDevice9* device)
     {
-        if (!Enabled(L"TC5_LOCAL_COOP")) return;
+        if (!Enabled(L"TC5_LOCAL_COOP") && !TC5LocalGame::crtAim) return;
         IDirect3DSurface9* buffer = nullptr;
         D3DSURFACE_DESC desc{};
         if (SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &buffer))) {
@@ -582,6 +582,7 @@ namespace
         mouseGain = ReadMouseGain();
         if (routedInput) {
             if (!TC5LocalGame::InstallAimOverride(image, pe->OptionalHeader.SizeOfImage)) return;
+            TC5LocalGame::crtAim = Enabled(L"TC5_CRT_AIM");
             TC5LocalGame::traceEvents = Enabled(L"TC5_LOCAL_DIAGNOSTICS");
             TC5MenuAim::Install(image, pe->OptionalHeader.SizeOfImage);
             TC5LocalGame::inputMessage = RegisterWindowMessageW(TC5LocalGame::MessageName);
@@ -665,7 +666,7 @@ extern "C" IDirect3D9* WINAPI CreateGameDirect3D9(UINT version)
     borderPercent = TC5Audio::Level(L"TC5_SINDEN_WIDTH");
     if (borderPercent < 1 || borderPercent > 5) borderPercent = 0;
     borderContrast = Enabled(L"TC5_SINDEN_CONTRAST");
-    if (d3d && (borderPercent || Enabled(L"TC5_BORDERLESS") || Enabled(L"TC5_LOCAL_COOP")))
+    if (d3d && (borderPercent || Enabled(L"TC5_BORDERLESS") || Enabled(L"TC5_LOCAL_COOP") || TC5LocalGame::crtAim))
         HookD3DMethod(d3d, CreateDeviceIndex, &CreateBorderlessDevice, originalCreateDevice);
     return d3d;
 }

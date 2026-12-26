@@ -1036,6 +1036,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         $start.UseShellExecute = $false
         $start.EnvironmentVariables['OPENSSL_CONF'] = $sslCnf
         $start.EnvironmentVariables['__COMPAT_LAYER'] = 'WIN8RTM HIGHDPIAWARE'
+        $start.EnvironmentVariables['TC5_CRT_AIM'] = if ($crt) { '1' } else { '0' }
         if ($crt) {
             $start.EnvironmentVariables['TC5_SPLIT_FILL'] = '1'
             $start.EnvironmentVariables['TC5_FILL_VIEWPORT'] = $engineSettings.Resolution
@@ -1052,7 +1053,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         $start.EnvironmentVariables['TC5_HARD_MODE'] = if ($settings.HardMode) { '1' } else { '0' }
         $difficulty = [Array]::IndexOf($script:TC5Choices.Difficulty, $settings.Difficulty) - 1
         $start.EnvironmentVariables['TC5_ARCADE_DIFFICULTY'] = [string]$difficulty
-        if ($settings.HardMode -or $difficulty -ge 0 -or $settings.FreePlay) { $start.EnvironmentVariables['TC5_HARD_MODE_LOG'] = $hardModeLog }
+        if ($crt -or $settings.HardMode -or $difficulty -ge 0 -or $settings.FreePlay) { $start.EnvironmentVariables['TC5_HARD_MODE_LOG'] = $hardModeLog }
         $start.EnvironmentVariables['TC5_BORDERLESS'] = if ($windowMode -eq 'Borderless') { '1' } else { '0' }
         $mouseSensitivity = if ($settings.AimMode -eq 'Cursor') { [string]$settings.MouseSensitivity } else { '100' }
         $start.EnvironmentVariables['TC5_MOUSE_SENSITIVITY'] = $mouseSensitivity
