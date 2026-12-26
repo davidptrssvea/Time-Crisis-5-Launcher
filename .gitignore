@@ -1,5 +1,6 @@
 dist/
 dist31/
+dist32/
 *.exe
 *.dll
 *.pdb

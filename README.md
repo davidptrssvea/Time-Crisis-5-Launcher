@@ -4,6 +4,12 @@
 
 The launcher runs the original 64-bit Windows arcade executable. You need your own game files. The package includes no game files and requires neither JConfig nor TeknoParrot.
 
+## v1.0.31-preview.2 - Recoil counter matching
+
+This preview keeps the CRT changes below. When two rounds are fired close together, ammo drops and shot counts can arrive on different polls. The launcher now matches each round separately to prevent an extra recoil pulse. The 45 ms matching window and pulse timing are unchanged.
+
+Simulated tests reproduced the extra pulse. Whether this explains the uneven machine-gun recoil or double grenade kick in [issue #18](https://github.com/davidptrssvea/Time-Crisis-5-Launcher/issues/18) still needs hardware testing.
+
 ## v1.0.31-preview.1 - CRT aim test
 
 This preview separates Windows pointer coordinates, the rendered menu and the game's gun limits for solo CRT stretch and small split-screen Fill layouts. It needs testing on a cabinet.

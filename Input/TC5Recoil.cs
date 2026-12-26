@@ -344,6 +344,35 @@ namespace TC5LocalCoop
             worker.Join();
         }
 
+        // HUD ammo and the results counter can report the same rounds on
+        // different polls. Keep each unmatched round until its own deadline.
+        internal sealed class ShotMatcher
+        {
+            private readonly Queue<long> deadlines = new Queue<long>(4);
+            private bool waitingForAmmo;
+
+            public bool Shot(bool countShot, bool ammoShot, long now)
+            {
+                while (deadlines.Count != 0 && now >= deadlines.Peek()) deadlines.Dequeue();
+                if (!countShot && !ammoShot) return false;
+
+                // Only one source can have unmatched rounds. Pair oldest first,
+                // even when the next round starts on the same poll.
+                if (deadlines.Count != 0 && (waitingForAmmo ? ammoShot : countShot))
+                {
+                    deadlines.Dequeue();
+                    if (waitingForAmmo) ammoShot = false;
+                    else countShot = false;
+                }
+                if (countShot != ammoShot)
+                {
+                    waitingForAmmo = countShot;
+                    deadlines.Enqueue(now + Stopwatch.Frequency * 45 / 1000);
+                }
+                return countShot || ammoShot;
+            }
+        }
+
         private sealed class CabinetShots : IDisposable
         {
             // These offsets refer to the shipping executable checked by the launcher.
@@ -373,22 +402,7 @@ namespace TC5LocalCoop
             private int previousWeapon;
             private bool spentAmmo;
             private bool ammoShot;
-            private int unmatchedSource;
-            private long matchUntil;
-
-            // Both game counters can report the same shot on different polls.
-            // Match only opposite sources. Two successive rounds from one source still count.
-            private bool Shot(bool countShot, long now)
-            {
-                if (now >= matchUntil) unmatchedSource = 0;
-                if (countShot && ammoShot) { unmatchedSource = 0; return true; }
-                int source = countShot ? 1 : ammoShot ? -1 : 0;
-                if (source == 0) return false;
-                if (unmatchedSource == -source) { unmatchedSource = 0; return false; }
-                unmatchedSource = source;
-                matchUntil = now + Stopwatch.Frequency * 45 / 1000;
-                return true;
-            }
+            private readonly ShotMatcher matcher = new ShotMatcher();
 
             private long reloadUntil;
             public int Ammo { get; private set; }
@@ -498,7 +512,7 @@ namespace TC5LocalCoop
                 // Bound the backlog to one round and discard stale events after
                 // stalls. Preserve both the 30 ms high and 30 ms low intervals.
                 if (pending && now >= expires) { skipped++; pending = false; }
-                if (Shot(countShot, now))
+                if (matcher.Shot(countShot, ammoShot, now))
                 {
                     shots++;
                     if (pending) skipped++;
