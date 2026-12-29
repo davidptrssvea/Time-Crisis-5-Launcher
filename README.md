@@ -4,6 +4,12 @@
 
 The launcher runs the original 64-bit Windows arcade executable. You need your own game files. The package includes no game files and requires neither JConfig nor TeknoParrot.
 
+## Verifying Windows downloads
+
+Microsoft Defender SmartScreen may warn about a new or unsigned build. Download from [this project's Releases](https://github.com/davidptrssvea/Time-Crisis-5-Launcher/releases). In PowerShell, run `Get-FileHash .\YOUR-FILE -Algorithm SHA256` with the actual filename and compare it with the matching SHA-256 entry. If it differs, do not run the file.
+
+For files with a GitHub build attestation, use `gh attestation verify .\YOUR-FILE -R davidptrssvea/Time-Crisis-5-Launcher` and check the reported workflow and revision. Older releases may have checksums only. Neither check is a Windows publisher signature or a guarantee of safety.
+
 ## v1.0.30 · Launcher startup and device setup
 
 This version fixes the startup error "Unable to find type [Windows.Input.Keyboard]". If the launcher will not open, run **Time-Crisis-5-Launcher-Setup.exe** in your existing game folder.
