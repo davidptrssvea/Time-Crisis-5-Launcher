@@ -157,6 +157,13 @@ function Wait-TC5CabinetWindow($Game) {
     throw 'A co-op cabinet did not create its game window.'
 }
 
+# GetCabinetBounds(true) gives half of the physical desktop rounded down
+# to 16 pixels. Leave space for the framed UE3 startup window so Windows
+# does not shrink the backbuffer while the gun still uses the requested size.
+function Get-TC5FillWidth([int]$HalfWidth, [int]$RequestedWidth) {
+    return [Math]::Min($RequestedWidth, 2 * $HalfWidth - 32)
+}
+
 function Start-TC5LocalGame($Settings, $LauncherWindow) {
     $gate = Enter-TC5Session
     $restart = $false
@@ -231,15 +238,23 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
                 $cabinetSettings.Antialiasing = 'Off'
                 $cabinetSettings.AmbientOcclusion = $false
                 $cabinetSettings.RenderScale = 100
+                $cabinetSettings.RenderHeight = 0
                 $cabinetSettings.Bloom = $false
                 $cabinetSettings.ShadowQuality = 'Off'
             } elseif ($separate) {
                 $width = [Math]::Max(640, [Math]::Min($width - ($width % 16), [int][Math]::Floor($height / 9) * 16))
                 $height = [int]($width * 9 / 16)
             }
+            if ($smallScreen -and $fill) {
+                $width = Get-TC5FillWidth $bounds.Width $width
+                $height = [int]($width * 9 / 16)
+            }
             $cabinetSettings.Resolution = "${width}x${height}"
             $cabinet = Join-Path $localRoot "Player$side"
-            New-TC5LocalCabinet $cabinet $cabinetSettings
+            $render = Resolve-TC5RenderSettings $cabinetSettings
+            $scaled = $render.Resolution -ne $cabinetSettings.Resolution
+            $width, $height = $render.Resolution.Split('x')
+            New-TC5LocalCabinet $cabinet $render
             $working = Join-Path $cabinet 'TC5\Binaries\Win64'
             $exe = Join-Path $working ([IO.Path]::GetFileName($script:TC5GamePath))
             $start = [Diagnostics.ProcessStartInfo]::new($exe)
@@ -250,8 +265,10 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             $start.EnvironmentVariables['OPENSSL_CONF'] = Join-Path $cabinet 'openssl.cnf'
             $start.EnvironmentVariables['__COMPAT_LAYER'] = 'WIN8RTM HIGHDPIAWARE'
             $start.EnvironmentVariables['TC5_LOCAL_COOP'] = '1'
-            $start.EnvironmentVariables['TC5_SPLIT_FILL'] = if ($smallScreen -or $fill -or $separate -or $Settings.CoopSafeVideo) { '1' } else { '0' }
-            if ($smallScreen -or $fill -or $separate -or $Settings.CoopSafeVideo) { $start.EnvironmentVariables['TC5_FILL_VIEWPORT'] = $cabinetSettings.Resolution }
+            $start.EnvironmentVariables['TC5_CRT_AIM'] = if ($scaled -or ($smallScreen -and $fill)) { '1' } else { '0' }
+            $stretch = $scaled -or $smallScreen -or $fill -or $separate -or $Settings.CoopSafeVideo
+            $start.EnvironmentVariables['TC5_SPLIT_FILL'] = if ($stretch) { '1' } else { '0' }
+            if ($stretch) { $start.EnvironmentVariables['TC5_FILL_VIEWPORT'] = $render.Resolution }
             if ($separate) {
                 $start.EnvironmentVariables['TC5_DISPLAY_RECT'] = "$($bounds.X),$($bounds.Y),$($bounds.Width),$($bounds.Height)"
             }
@@ -273,7 +290,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             $games.Add($game)
             $window = Wait-TC5CabinetWindow $game
             $windows += $window
-            Write-TC5Log "Local co-op P$side started with PID $($game.Id). Window $bounds. Render $($cabinetSettings.Resolution). Safe video: $($Settings.CoopSafeVideo)."
+            Write-TC5Log "Local co-op P$side started with PID $($game.Id). Window $bounds. Render $($render.Resolution). Scene scale $(Get-TC5SceneScale $render)%. Safe video: $($Settings.CoopSafeVideo)."
         }
 
         if ($recoil) { Connect-TC5RecoilOutput $recoil ($games.ToArray()) }

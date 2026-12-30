@@ -5,7 +5,8 @@ $script:TC5LogPath = Join-Path $script:TC5Root 'Logs\latest-run.log'
 $script:TC5GameHash = 'B2AC73E07C4A731EB50F4B09AA65269FF2642A3167FEC0455FCFD7EC46BBF173'
 $script:TC5Choices = @{
     RedSpeed = @(100, 75, 50)
-    RenderScale = @(75, 85, 100)
+    RenderScale = @(50, 60, 75, 85, 100)
+    RenderHeight = @(0, 540, 720, 900, 1080, 1440, 2160)
     Antialiasing = @('Off', 'MSAA2', 'MSAA4')
     Anisotropy = @(1, 2, 4, 8, 16)
     ShadowQuality = @('Off', 'Medium', 'High', 'Ultra')
@@ -231,6 +232,8 @@ function Get-TC5Settings {
         ShadowQuality = 'High'
         DetailLevel = 'High'
         RenderScale = 100
+        RenderHeight = 0
+        CutsceneCompatibility = $true
         AmbientOcclusion = $true
         Bloom = $true
         DepthOfField = $true
@@ -514,9 +517,40 @@ function Update-IniSectionKeys {
     return ($lines -join "`r`n")
 }
 
+# Resolve the requested scale against each actual viewport at launch.
+function Get-TC5SceneScale($Settings) {
+    $target = [int]$Settings.RenderHeight
+    if ($target -gt 0 -and $target -in $script:TC5Choices.RenderHeight) {
+        $height = [int]$Settings.Resolution.Split('x')[1]
+        return [Math]::Min(100.0, 100.0 * $target / $height)
+    }
+    return [double]$Settings.RenderScale
+}
+
+# UE3 can drop the movie layer with a partial scene viewport or disabled DOF.
+# Apply only to the launch copy. Keep the requested output and preferences.
+function Resolve-TC5RenderSettings($Settings) {
+    if (!$Settings.CutsceneCompatibility) { return $Settings }
+    $effective = [ordered]@{}
+    foreach ($key in $Settings.Keys) { $effective[$key] = $Settings[$key] }
+    $effective.DepthOfField = $true
+    $width, $height = $Settings.Resolution.Split('x')
+    $ratio = (Get-TC5SceneScale $Settings) / 100.0
+    if ($ratio -lt 1) {
+        # Keep a viable minimum frame on small CRT and split-screen views.
+        $ratio = [Math]::Min(1.0, [Math]::Max($ratio, [Math]::Max(640.0 / $width, 360.0 / $height)))
+        $w = 2 * [Math]::Round([int]$width * $ratio / 2)
+        $h = 2 * [Math]::Round([int]$height * $ratio / 2)
+        $effective.Resolution = "${w}x${h}"
+    }
+    $effective.RenderHeight = 0
+    $effective.RenderScale = 100
+    return $effective
+}
+
 function Set-TC5EngineSettings($settings, [string]$GameRoot = $script:TC5Root, [switch]$Portable) {
     $width, $height = $settings.Resolution.Split('x')
-    $scaleF = [string]::Format([System.Globalization.CultureInfo]::InvariantCulture, "{0:F6}", [float]$settings.RenderScale)
+    $scaleF = [string]::Format([System.Globalization.CultureInfo]::InvariantCulture, "{0:F6}", (Get-TC5SceneScale $settings))
 
     $dynShadows = 'True'
     $maxShadowRes = 1120
@@ -757,7 +791,7 @@ function Save-TC5Settings($settings, [switch]$Deferred) {
         else {
             if ($settings.AimMode -eq 'Gamepad') { Assert-TC5GamepadProfile $settings.Gamepad }
             [void](Get-TC5PlayerArguments $settings)
-            Set-TC5EngineSettings $settings
+            Set-TC5EngineSettings (Resolve-TC5RenderSettings $settings)
         }
         $json = $settings | ConvertTo-Json -Depth 6
         Write-TC5File (Get-TC5ConfigFile) ([Text.Encoding]::UTF8.GetBytes($json + [Environment]::NewLine))
@@ -1025,6 +1059,9 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
             $engineSettings.Fullscreen = $false
             $windowMode = 'Windowed'
         }
+        $output = $engineSettings.Resolution
+        $engineSettings = Resolve-TC5RenderSettings $engineSettings
+        $scaled = $engineSettings.Resolution -ne $output
         Set-TC5EngineSettings $engineSettings
         $width, $height = $engineSettings.Resolution.Split('x')
         $displayArg = if ($windowMode -eq 'Fullscreen') { '-Fullscreen' } else { '-Windowed' }
@@ -1036,7 +1073,9 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         $start.UseShellExecute = $false
         $start.EnvironmentVariables['OPENSSL_CONF'] = $sslCnf
         $start.EnvironmentVariables['__COMPAT_LAYER'] = 'WIN8RTM HIGHDPIAWARE'
-        if ($crt) {
+        $start.EnvironmentVariables['TC5_PRESENT_SIZE'] = if ($scaled -and !$crt) { "$($engineSettings.Resolution),$output" } else { '' }
+        $start.EnvironmentVariables['TC5_CRT_AIM'] = if ($crt -or ($scaled -and $routed)) { '1' } else { '0' }
+        if ($crt -or ($scaled -and $routed)) {
             $start.EnvironmentVariables['TC5_SPLIT_FILL'] = '1'
             $start.EnvironmentVariables['TC5_FILL_VIEWPORT'] = $engineSettings.Resolution
         }
@@ -1052,12 +1091,13 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         $start.EnvironmentVariables['TC5_HARD_MODE'] = if ($settings.HardMode) { '1' } else { '0' }
         $difficulty = [Array]::IndexOf($script:TC5Choices.Difficulty, $settings.Difficulty) - 1
         $start.EnvironmentVariables['TC5_ARCADE_DIFFICULTY'] = [string]$difficulty
-        if ($settings.HardMode -or $difficulty -ge 0 -or $settings.FreePlay) { $start.EnvironmentVariables['TC5_HARD_MODE_LOG'] = $hardModeLog }
+        if ($crt -or $settings.HardMode -or $difficulty -ge 0 -or $settings.FreePlay) { $start.EnvironmentVariables['TC5_HARD_MODE_LOG'] = $hardModeLog }
         $start.EnvironmentVariables['TC5_BORDERLESS'] = if ($windowMode -eq 'Borderless') { '1' } else { '0' }
         $mouseSensitivity = if ($settings.AimMode -eq 'Cursor') { [string]$settings.MouseSensitivity } else { '100' }
         $start.EnvironmentVariables['TC5_MOUSE_SENSITIVITY'] = $mouseSensitivity
 
         Write-TC5Log "Starting $($start.FileName) $($start.Arguments)"
+        Write-TC5Log "Output $output, frame $($engineSettings.Resolution), scene scale $(Get-TC5SceneScale $engineSettings)%."
         Write-TC5Log "Display: $windowMode. Crosshair: $($settings.CrosshairMode). Aim: $($settings.AimMode). Anti-aliasing: $($settings.Antialiasing). Difficulty: $($settings.Difficulty). Ultimate: $($settings.HardMode)."
         Write-TC5Log "Text language: $($settings.TextLanguage). Voice language: $($settings.VoiceLanguage)."
         Write-TC5Log "Game mode: $($settings.GameMode). Mouse sensitivity: $mouseSensitivity%. Free Play: $($settings.FreePlay)."

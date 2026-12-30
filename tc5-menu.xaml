@@ -376,6 +376,15 @@
                               Padding="0,0,10,5" Focusable="False">
                     <GroupBox Header="Display &amp; Graphics">
                         <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <Button x:Name="MiniPcPreset" Content="Low Spec / Mini PC" DockPanel.Dock="Right" Margin="12,0,0,0"
+                                        ToolTip="Set a 720p 3D limit, 60 FPS and low effects. Save to apply."/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="3D resolution" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Reduce rendering load while keeping your display size."
+                                               TextWrapping="Wrap" FontSize="11" Foreground="#B1B2BA"/>
+                                </StackPanel>
+                            </DockPanel>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -396,14 +405,26 @@
                                     </ComboBox>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Text="3D Render Scale:" FontWeight="Normal"/>
-                                    <ListBox x:Name="CmbRenderScale">
-                                        <ListBoxItem Content="100%" ToolTip="100% (Native)" Tag="100"/>
-                                        <ListBoxItem Content="85%" ToolTip="85% (Balanced)" Tag="85"/>
-                                        <ListBoxItem Content="75%" ToolTip="75% (Fast)" Tag="75"/>
-                                    </ListBox>
+                                    <TextBlock Text="3D resolution limit:" FontWeight="Normal"/>
+                                    <ComboBox x:Name="CmbRenderHeight" ToolTip="Applies per player, including fullscreen. The minimum scaled frame is 640 x 360.">
+                                        <ComboBoxItem Content="Use percentage below" Tag="0"/>
+                                        <ComboBoxItem Content="540p" Tag="540"/>
+                                        <ComboBoxItem Content="720p" Tag="720"/>
+                                        <ComboBoxItem Content="900p" Tag="900"/>
+                                        <ComboBoxItem Content="1080p" Tag="1080"/>
+                                        <ComboBoxItem Content="1440p" Tag="1440"/>
+                                        <ComboBoxItem Content="2160p" Tag="2160"/>
+                                    </ComboBox>
                                 </StackPanel>
                             </Grid>
+                            <TextBlock x:Name="ScaleHint" Text="3D Render Scale:" FontWeight="Normal" Margin="0,4,0,0"/>
+                            <ListBox x:Name="CmbRenderScale">
+                                <ListBoxItem Content="100%" ToolTip="100% (Native)" Tag="100"/>
+                                <ListBoxItem Content="85%" ToolTip="85% (Balanced)" Tag="85"/>
+                                <ListBoxItem Content="75%" ToolTip="75% (Fast)" Tag="75"/>
+                                <ListBoxItem Content="60%" Tag="60"/>
+                                <ListBoxItem Content="50%" Tag="50"/>
+                            </ListBox>
 
                             <TextBlock Text="Frame rate limit:" FontWeight="Normal" Margin="0,4,0,0"/>
                             <ComboBox x:Name="CmbFrameCap" ToolTip="Applies to solo and both local players. VSync can limit the actual frame rate.">
@@ -494,6 +515,10 @@
                                 <CheckBox x:Name="ChkDoF" Grid.Row="1" Grid.Column="0" Content="Depth of Field (Distance Blur)"/>
                                 <CheckBox x:Name="ChkMotionBlur" Grid.Row="1" Grid.Column="2" Content="Motion Blur (Off = Clearer Aim)"/>
                             </Grid>
+                            <CheckBox x:Name="MovieSafe" Content="Cutscene compatibility (recommended)"
+                                      ToolTip="Keep Depth of Field on and scale the complete frame to prevent black videos. Turn off to scale only the 3D scene."/>
+                            <TextBlock Text="Keeps Depth of Field on and scales the whole frame, including the HUD."
+                                       TextWrapping="Wrap" FontSize="11" Foreground="#B1B2BA" Margin="0,0,0,4"/>
                             <CheckBox x:Name="CrtStretch" Content="CRT stretch to desktop (Raw Input mouse or gamepad)" ToolTip="Set Windows to your CRT resolution first. Scales a 720p frame to the full desktop."/>
                             <TextBlock x:Name="FullscreenHint" Text="Fullscreen uses the desktop resolution."
                                        TextWrapping="Wrap" FontSize="11" Foreground="#B1B2BA" Margin="0,8,0,0"/>

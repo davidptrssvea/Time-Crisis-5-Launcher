@@ -25,6 +25,45 @@ namespace
     std::uintptr_t gameImage;
     double mouseGain = 1.0;
 
+    // TC5 can composite subtitles over black when UE3 upscales the scene.
+    // Keep UE3 at 100% and let D3D9 present the complete frame to the client.
+    SIZE renderSize{}, outputSize{};
+    HWND scaledWindow{};
+    std::atomic<HWND> fitTarget{};
+    std::atomic<unsigned> fitCountdown{};
+    UINT fitFrameMessage{};
+
+    void ReadFrameSizes()
+    {
+        wchar_t value[64]{};
+        long w, h, x, y;
+        const DWORD length = GetEnvironmentVariableW(L"TC5_PRESENT_SIZE", value, ARRAYSIZE(value));
+        if (!length || length >= ARRAYSIZE(value) ||
+            swscanf_s(value, L"%ldx%ld,%ldx%ld", &w, &h, &x, &y) != 4 ||
+            w < 320 || h < 180 || x < w || y < h || x > 32767 || y > 32767) return;
+        renderSize = {w, h};
+        outputSize = {x, y};
+        fitFrameMessage = RegisterWindowMessageW(L"TimeCrisis5.FitFrame.v1");
+    }
+
+    void FitFrame(HWND window)
+    {
+        const auto style = GetWindowLongW(window, GWL_STYLE);
+        RECT rect{0, 0, outputSize.cx, outputSize.cy};
+        if (!AdjustWindowRectEx(&rect, style, FALSE, GetWindowLongW(window, GWL_EXSTYLE))) return;
+        const int width = rect.right - rect.left, height = rect.bottom - rect.top;
+        MONITORINFO info{sizeof(MONITORINFO)};
+        if (!GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY), &info)) return;
+        const auto& area = (style & WS_CAPTION) ? info.rcWork : info.rcMonitor;
+        const int x = area.left + (area.right - area.left - width) / 2;
+        const int y = area.top + (area.bottom - area.top - height) / 2;
+        RECT client{};
+        if (window == scaledWindow && GetClientRect(window, &client) &&
+            client.right == outputSize.cx && client.bottom == outputSize.cy) return;
+        scaledWindow = window;
+        SetWindowPos(window, nullptr, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+    }
+
     HMODULE LoadSystemDirect3D()
     {
         static const HMODULE module = []() -> HMODULE {
@@ -86,8 +125,14 @@ namespace
         RECT client = {};
         if (!ScreenToClient(window, &clientPoint) || !GetClientRect(window, &client) || !PtInRect(&client, clientPoint)) return TRUE;
 
-        point->x += MapMouseAxis(clientPoint.x, client.right) - clientPoint.x;
-        point->y += MapMouseAxis(clientPoint.y, client.bottom) - clientPoint.y;
+        int x = MapMouseAxis(clientPoint.x, client.right);
+        int y = MapMouseAxis(clientPoint.y, client.bottom);
+        if (window == scaledWindow && client.right > 1 && client.bottom > 1) {
+            x = MulDiv(x, renderSize.cx - 1, client.right - 1);
+            y = MulDiv(y, renderSize.cy - 1, client.bottom - 1);
+        }
+        point->x += x - clientPoint.x;
+        point->y += y - clientPoint.y;
         return TRUE;
     }
 
@@ -284,6 +329,11 @@ namespace
         if (TC5LocalGame::IgnoreDisplayClick(window, message)) return 0;
         if (message >= WM_KEYFIRST && message <= WM_KEYLAST &&
             pauseKeyboardKey && wParam == pauseKeyboardKey) return 0;
+        if (fitFrameMessage && message == fitFrameMessage && window == fitTarget.load()) {
+            FitFrame(window);
+            return 0;
+        }
+        if (window == scaledWindow && message == WM_SIZE && wParam == SIZE_RESTORED) return 0;
         // Only hide the pointer over the game client. Leave desktop and launcher cursors alone.
         if (hideAim && message == WM_SETCURSOR && LOWORD(lParam) == HTCLIENT) {
             SetCursor(nullptr);
@@ -472,6 +522,15 @@ namespace
     HRESULT STDMETHODCALLTYPE PresentWithBorder(IDirect3DDevice9* device, const RECT* source,
         const RECT* destination, HWND window, const RGNDATA* dirty)
     {
+        if (fitFrameMessage && fitCountdown.load(std::memory_order_relaxed)) {
+            // UE3 sets the window size again after device initialization.
+            // Wait for the first real frames, then resize on the UI thread.
+            const auto left = --fitCountdown;
+            if (left == 10 || left == 0) {
+                if (auto hwnd = fitTarget.load()) PostMessageW(hwnd, fitFrameMessage, 0, 0);
+            }
+        }
+        if (!borderPercent) return originalPresent(device, source, destination, window, dirty);
         IDirect3DSurface9* target = nullptr;
         if (SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &target))) {
             D3DSURFACE_DESC desc{};
@@ -512,7 +571,7 @@ namespace
 
     void UpdateDisplayFrame(IDirect3DDevice9* device)
     {
-        if (!Enabled(L"TC5_LOCAL_COOP")) return;
+        if (!fitFrameMessage && !Enabled(L"TC5_LOCAL_COOP") && !TC5LocalGame::crtAim) return;
         IDirect3DSurface9* buffer = nullptr;
         D3DSURFACE_DESC desc{};
         if (SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &buffer))) {
@@ -522,6 +581,13 @@ namespace
         const DWORD frame = desc.Width && desc.Height && desc.Width <= 32767 && desc.Height <= 32767
             ? MAKELONG(desc.Width, desc.Height) : 0;
         TC5LocalGame::displayFrame.store(frame, std::memory_order_relaxed);
+        if (fitFrameMessage && desc.Width == renderSize.cx && desc.Height == renderSize.cy) {
+            D3DDEVICE_CREATION_PARAMETERS creation{};
+            if (SUCCEEDED(device->GetCreationParameters(&creation)) && creation.hFocusWindow) {
+                fitTarget = creation.hFocusWindow;
+                fitCountdown = 12;
+            }
+        }
         char line[96]{};
         sprintf_s(line, "D3D9 render surface %u x %u\r\n", desc.Width, desc.Height);
         TC5HardMode::Log(line);
@@ -542,7 +608,7 @@ namespace
         HRESULT result = originalCreateDevice(d3d, adapter, deviceType, focusWindow, flags, presentation, device);
         if (SUCCEEDED(result) && device && *device) {
             UpdateDisplayFrame(*device);
-            if (borderPercent)
+            if (borderPercent || fitFrameMessage)
                 HookD3DMethod(*device, 17, &PresentWithBorder, originalPresent);
             HookD3DMethod(*device, ResetDeviceIndex, &ResetBorderlessDevice, originalResetDevice);
         }
@@ -553,6 +619,7 @@ namespace
     {
         const bool mouse = Enabled(L"TC5_MOUSE_COMPAT");
         const bool borderless = Enabled(L"TC5_BORDERLESS");
+        ReadFrameSizes();
         const bool normalWindow = Enabled(L"TC5_SHOW_NORMAL");
         const bool localCoop = Enabled(L"TC5_LOCAL_COOP");
         const bool routedInput = localCoop || Enabled(L"TC5_GAMEPAD");
@@ -582,6 +649,7 @@ namespace
         mouseGain = ReadMouseGain();
         if (routedInput) {
             if (!TC5LocalGame::InstallAimOverride(image, pe->OptionalHeader.SizeOfImage)) return;
+            TC5LocalGame::crtAim = Enabled(L"TC5_CRT_AIM");
             TC5LocalGame::traceEvents = Enabled(L"TC5_LOCAL_DIAGNOSTICS");
             TC5MenuAim::Install(image, pe->OptionalHeader.SizeOfImage);
             TC5LocalGame::inputMessage = RegisterWindowMessageW(TC5LocalGame::MessageName);
@@ -620,7 +688,7 @@ namespace
                     });
                 } else if (std::strcmp(import->Name, "SetCursorPos") == 0) {
                     ReplaceGameImport(address, &SetGameCursorPos, originalSetCursorPos);
-                } else if (mouseGain != 1.0 && std::strcmp(import->Name, "GetCursorPos") == 0) {
+                } else if ((mouseGain != 1.0 || fitFrameMessage) && std::strcmp(import->Name, "GetCursorPos") == 0) {
                     ReplaceGameImport(address, &GetGameCursorPos, originalGetCursorPos);
                 }
             }
@@ -665,7 +733,7 @@ extern "C" IDirect3D9* WINAPI CreateGameDirect3D9(UINT version)
     borderPercent = TC5Audio::Level(L"TC5_SINDEN_WIDTH");
     if (borderPercent < 1 || borderPercent > 5) borderPercent = 0;
     borderContrast = Enabled(L"TC5_SINDEN_CONTRAST");
-    if (d3d && (borderPercent || Enabled(L"TC5_BORDERLESS") || Enabled(L"TC5_LOCAL_COOP")))
+    if (d3d && (borderPercent || fitFrameMessage || Enabled(L"TC5_BORDERLESS") || Enabled(L"TC5_LOCAL_COOP") || TC5LocalGame::crtAim))
         HookD3DMethod(d3d, CreateDeviceIndex, &CreateBorderlessDevice, originalCreateDevice);
     return d3d;
 }

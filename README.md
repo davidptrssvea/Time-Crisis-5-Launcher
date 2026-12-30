@@ -10,6 +10,15 @@ Microsoft Defender SmartScreen may warn about a new or unsigned build. Download 
 
 For files with a GitHub build attestation, use `gh attestation verify .\YOUR-FILE -R davidptrssvea/Time-Crisis-5-Launcher` and check the reported workflow and revision. Older releases may have checksums only. Neither check is a Windows publisher signature or a guarantee of safety.
 
+## v1.0.31 · Mini PC graphics and cutscenes
+
+Open **Settings → Display & Graphics** and click **Low Spec / Mini PC**, then save and start the game. This sets a 720p limit for the 3D scene, a 60 FPS cap, low detail and 2× texture filtering. It turns off MSAA, shadows and Low Latency. Your monitor, window size and controls stay as configured.
+
+- **3D resolution limit** works in fullscreen and windowed mode. Pick 540p, 720p, 900p, 1080p, 1440p or 2160p. A 720p limit on a 1920 × 1080 screen requests a 1280 × 720 scene. Smaller views stay at their native size.
+- Choose **Use percentage below** for 50%, 60%, 75%, 85% or 100% of each dimension. Previous percentage settings carry over. Local co-op uses each player's own view. **Compatibility video** takes priority when enabled.
+- **Cutscene compatibility** is on by default. It keeps Depth of Field active and lets Direct3D scale the complete frame, including the HUD, with a minimum scaled size of 640 × 360. This avoids two settings that could leave only the subtitles visible. Turn it off to use UE3 scene-only scaling and your saved Depth of Field preference.
+- Includes the CRT aim and small split-screen Fill fixes from the previews.
+
 ## v1.0.30 · Launcher startup and device setup
 
 This version fixes the startup error "Unable to find type [Windows.Input.Keyboard]". If the launcher will not open, run **Time-Crisis-5-Launcher-Setup.exe** in your existing game folder.
@@ -144,7 +153,7 @@ Press **Esc** on the keyboard or **Menu / Start** on a connected controller. Bot
 
 Double-click **Play Time Crisis 5.exe**. On the home screen, choose **Play Arcade** to play with your saved settings. Open **Settings** in the launcher to change graphics, audio, controls, game mode, and language. **Back** returns to the home screen. **Save** applies your changes and **Save & Play** saves them and starts the game. **Settings.bat** opens the launcher directly to Settings. The `--no-launcher` argument starts the game directly.
 
-Borderless fullscreen uses the desktop resolution. Lower **3D Render Scale** to reduce GPU load. Turn off fullscreen to use your saved window resolution. Display changes apply the next time you start the game. **Anti-Aliasing** offers Off, MSAA 2×, and MSAA 4×.
+Borderless fullscreen uses the desktop resolution. Lower **3D resolution limit** or **3D Render Scale** to reduce GPU load. Turn off fullscreen to use your saved window resolution. Display changes apply the next time you start the game. **Anti-Aliasing** offers Off, MSAA 2×, and MSAA 4×.
 
 ### Cabinet setup
 

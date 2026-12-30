@@ -173,6 +173,7 @@ function Initialize-TC5SettingsView {
     # Get Controls
     $cmbRes = $settingsView.FindName('CmbResolution')
     $cmbRenderScale = $settingsView.FindName('CmbRenderScale')
+    $cmbRenderHeight = $settingsView.FindName('CmbRenderHeight')
     $chkFullscreen = $settingsView.FindName('ChkFullscreen')
     $cmbFrameCap = $settingsView.FindName('CmbFrameCap')
     $chkVSync = $settingsView.FindName('ChkVSync')
@@ -183,6 +184,7 @@ function Initialize-TC5SettingsView {
     $cmbDetail = $settingsView.FindName('CmbDetail')
     $chkAO = $settingsView.FindName('ChkAO')
     $chkBloom = $settingsView.FindName('ChkBloom')
+    $movieSafe = $settingsView.FindName('MovieSafe')
     $chkDoF = $settingsView.FindName('ChkDoF')
     $chkMotionBlur = $settingsView.FindName('ChkMotionBlur')
     $cmbAimMode = $settingsView.FindName('CmbAimMode')
@@ -342,6 +344,7 @@ function Initialize-TC5SettingsView {
     }
     Set-ComboByTag $cmbRes $settings.Resolution
     Set-ComboByTag $cmbRenderScale "$($settings.RenderScale)"
+    Set-ComboByTag $cmbRenderHeight "$($settings.RenderHeight)"
     $chkFullscreen.IsChecked = $settings.Fullscreen
     Set-ComboByTag $cmbFrameCap "$($settings.FrameCap)"
     $chkVSync.IsChecked = $settings.VSync
@@ -352,7 +355,19 @@ function Initialize-TC5SettingsView {
     Set-ComboByTag $cmbDetail $settings.DetailLevel
     $chkAO.IsChecked = $settings.AmbientOcclusion
     $chkBloom.IsChecked = $settings.Bloom
-    $chkDoF.IsChecked = $settings.DepthOfField
+    $movieSafe.IsChecked = $settings.CutsceneCompatibility
+    $chkDoF.Tag = $settings.DepthOfField
+    $chkDoF.IsChecked = $movieSafe.IsChecked -or $settings.DepthOfField
+    $chkDoF.IsEnabled = !$movieSafe.IsChecked
+    $movieSafe.Add_Checked({
+        $chkDoF.Tag = $chkDoF.IsChecked
+        $chkDoF.IsChecked = $true
+        $chkDoF.IsEnabled = $false
+    })
+    $movieSafe.Add_Unchecked({
+        $chkDoF.IsEnabled = $true
+        $chkDoF.IsChecked = [bool]$chkDoF.Tag
+    })
     $chkMotionBlur.IsChecked = $settings.MotionBlur
     Set-ComboByTag $cmbAimMode $settings.AimMode
     $soloBoxes = foreach ($direction in 'Up','Left','Down','Right') {
@@ -944,9 +959,11 @@ function Initialize-TC5SettingsView {
             ShadowQuality    = Get-ComboTag $cmbShadows
             DetailLevel      = Get-ComboTag $cmbDetail
             RenderScale      = [int](Get-ComboTag $cmbRenderScale)
+            RenderHeight     = [int](Get-ComboTag $cmbRenderHeight)
             AmbientOcclusion = [bool]$chkAO.IsChecked
             Bloom            = [bool]$chkBloom.IsChecked
-            DepthOfField     = [bool]$chkDoF.IsChecked
+            CutsceneCompatibility = [bool]$movieSafe.IsChecked
+            DepthOfField     = if ($movieSafe.IsChecked) { [bool]$chkDoF.Tag } else { [bool]$chkDoF.IsChecked }
             MotionBlur       = [bool]$chkMotionBlur.IsChecked
             AimMode           = Get-ComboTag $cmbAimMode
             Gamepad           = $settings.Gamepad
@@ -1005,6 +1022,7 @@ function Initialize-TC5SettingsView {
         $rawDevice = $aimMode -in 'RawDevice','LegacyRaw'
         $gameMode = Get-ComboTag $cmbGameMode
         $localMode = $gameMode -eq 'LocalCoop'
+        Update-RenderControls
         $cmbRes.IsEnabled = -not $localMode -and -not $chkFullscreen.IsChecked
         $settingsView.FindName('CrtStretch').IsEnabled = !$localMode -and $chkFullscreen.IsChecked -and $aimMode -in 'RawDevice','Gamepad','Keyboard'
         foreach ($opt in 'PracticeAmmo','PracticeLife','PracticeFull','RedSpeed') {
@@ -1014,7 +1032,7 @@ function Initialize-TC5SettingsView {
         $settingsView.FindName('FullscreenHint').Text = if ($localMode) {
             'Choose the local co-op layout and displays under Game & System.'
         } elseif ($chkFullscreen.IsChecked) {
-            'Fullscreen uses the desktop resolution. Adjust 3D Render Scale for performance.'
+            'Fullscreen uses the desktop. Use the 3D limit or percentage above for performance.'
         } else { 'Windowed mode uses the selected resolution.' }
         $settingsView.FindName('SoloAimPanel').Visibility = if ($localMode) { 'Collapsed' } else { 'Visible' }
         $settingsView.FindName('LocalAimPanel').Visibility = if ($localMode) { 'Visible' } else { 'Collapsed' }
@@ -1036,7 +1054,34 @@ function Initialize-TC5SettingsView {
         }
         Update-GamepadPanel
     }
-    $chkFullscreen.Add_Click({ Update-ControlState })
+    function Update-RenderControls {
+        $safe = (Get-ComboTag $cmbGameMode) -eq 'LocalCoop' -and $settingsView.FindName('CoopSafeVideo').IsChecked
+        $settingsView.FindName('ScaleHint').Text = if ($safe) {
+            'Local Compatibility video sets its own resolution.'
+        } elseif ((Get-ComboTag $cmbRenderHeight) -ne '0') {
+            'Percentage controls are available when the limit is off.'
+        } else { '3D Render Scale:' }
+        $cmbRenderHeight.IsEnabled = !$safe
+        $cmbRenderScale.IsEnabled = !$safe -and (Get-ComboTag $cmbRenderHeight) -eq '0'
+        $cmbRenderScale.Opacity = if ($cmbRenderScale.IsEnabled) { 1.0 } else { 0.45 }
+    }
+    $cmbRenderHeight.Add_SelectionChanged({ Update-RenderControls })
+    $settingsView.FindName('CoopSafeVideo').Add_Checked({ Update-RenderControls })
+    $settingsView.FindName('CoopSafeVideo').Add_Unchecked({ Update-RenderControls })
+    $settingsView.FindName('MiniPcPreset').Add_Click({
+        Set-ComboByTag $cmbRenderHeight '720'
+        Set-ComboByTag $cmbRenderScale '100'
+        Set-ComboByTag $cmbFrameCap '60'
+        Set-ComboByTag $cmbAF '2'
+        Set-ComboByTag $cmbAA 'Off'
+        Set-ComboByTag $cmbShadows 'Off'
+        Set-ComboByTag $cmbDetail 'Low'
+        $movieSafe.IsChecked = $true
+        foreach ($effect in $chkAO,$chkBloom,$chkMotionBlur,$chkLowLatency) { $effect.IsChecked = $false }
+        Update-RenderControls
+    })
+    $chkFullscreen.Add_Checked({ Update-ControlState })
+    $chkFullscreen.Add_Unchecked({ Update-ControlState })
     $cmbAimMode.Add_SelectionChanged({ Update-ControlState })
     $chkHideAim.Add_Click({ Update-ControlState })
     $cmbCrosshairMode.Add_SelectionChanged({ Update-ControlState })
