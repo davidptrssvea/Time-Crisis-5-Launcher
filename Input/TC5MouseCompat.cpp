@@ -2,6 +2,10 @@
 #include <winsock2.h>
 #include <Windows.h>
 #include <d3d9.h>
+#include <shobjidl.h>
+#pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "uuid.lib")
+#pragma comment(lib, "gdi32.lib")
 #include <Xinput.h>
 #include <atomic>
 #include <cmath>
@@ -48,21 +52,51 @@ namespace
 
     bool Enabled(const wchar_t* key);
 
+    HWND fullscreenOwner{};
+    UINT taskbarCreated{};
+
+    // The centered client is narrower than its monitor. Tell Explorer which
+    // window owns fullscreen so the shell still handles Alt+Tab normally.
+    void MarkFullscreen(HWND window, BOOL active)
+    {
+        const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        if (FAILED(init) && init != RPC_E_CHANGED_MODE) return;
+        ITaskbarList2* shell{};
+        if (SUCCEEDED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&shell)))) {
+            if (SUCCEEDED(shell->HrInit())) shell->MarkFullscreenWindow(window, active);
+            shell->Release();
+        }
+        if (SUCCEEDED(init)) CoUninitialize();
+    }
+
     // Owned, non-activating side bars follow the game in the window stack.
     // Keep them outside the client so cursor, light gun and Sinden coordinates
     // are measured against the actual 16:9 image.
     void FitSideBars(HWND window, const RECT& area)
     {
+        // SS_BLACKRECT uses COLOR_WINDOWFRAME, which can be grey.
+        static const ATOM barClass = [] {
+            WNDCLASSW cls{};
+            cls.lpfnWndProc = DefWindowProcW;
+            cls.hInstance = GetModuleHandleW(nullptr);
+            cls.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
+            cls.lpszClassName = L"TC5.Pillarbox.Black.v1";
+            return RegisterClassW(&cls);
+        }();
+        if (!barClass) return;
         static HWND bars[2]{};
         RECT frame{};
         if (!GetWindowRect(window, &frame) || frame.left < area.left || frame.right > area.right) return;
         const int edges[] = { area.left, frame.left, frame.right, area.right };
         for (int i = 0; i < 2; ++i) {
             const int x = edges[2*i], width = edges[2*i+1] - x;
-            if (width <= 0) continue;
+            if (width <= 0) {
+                if (IsWindow(bars[i])) ShowWindow(bars[i], SW_HIDE);
+                continue;
+            }
             if (!IsWindow(bars[i]))
-                bars[i] = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, L"STATIC", nullptr,
-                    WS_POPUP | SS_BLACKRECT, 0, 0, 0, 0, window, nullptr, GetModuleHandleW(nullptr), nullptr);
+                bars[i] = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, reinterpret_cast<LPCWSTR>(static_cast<ULONG_PTR>(barClass)), nullptr,
+                    WS_POPUP, 0, 0, 0, 0, window, nullptr, GetModuleHandleW(nullptr), nullptr);
             if (bars[i]) SetWindowPos(bars[i], nullptr, x, area.top, width, area.bottom - area.top,
                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
         }
@@ -90,7 +124,12 @@ namespace
         scaledWindow = window;
         SetWindowPos(window, nullptr, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS |
             (pillarbox ? SWP_FRAMECHANGED : 0));
-        if (pillarbox) FitSideBars(window, area);
+        if (pillarbox) {
+            FitSideBars(window, area);
+            fullscreenOwner = window;
+            if (!taskbarCreated) taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+            MarkFullscreen(window, TRUE);
+        }
     }
 
     HMODULE LoadSystemDirect3D()
@@ -361,6 +400,15 @@ namespace
         if (fitFrameMessage && message == fitFrameMessage && window == fitTarget.load()) {
             FitFrame(window);
             return 0;
+        }
+        if (window == fullscreenOwner && fullscreenOwner) {
+            if (message == WM_DESTROY) {
+                fullscreenOwner = nullptr;
+                MarkFullscreen(window, FALSE);
+            } else if ((message == WM_ACTIVATE && LOWORD(wParam) != WA_INACTIVE) ||
+                       (taskbarCreated && message == taskbarCreated)) {
+                MarkFullscreen(window, TRUE);
+            }
         }
         if (window == scaledWindow && message == WM_SIZE && wParam == SIZE_RESTORED) return 0;
         // Only hide the pointer over the game client. Leave desktop and launcher cursors alone.

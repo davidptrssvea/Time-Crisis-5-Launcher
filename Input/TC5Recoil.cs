@@ -44,7 +44,7 @@ namespace TC5LocalCoop
                 if (String.IsNullOrEmpty(path)) return;
                 try
                 {
-                    File.WriteAllText(path, "TC5 v1.0.32 | TCP only. Gun and COM port status unknown.\r\n");
+                    File.WriteAllText(path, "TC5 v1.0.33 | TCP only. Gun and COM port status unknown.\r\n");
                     file = path;
                 }
                 catch (IOException) { }

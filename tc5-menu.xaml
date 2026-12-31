@@ -557,6 +557,18 @@
                                         <ComboBoxItem Content="Raw input (legacy helper)" Tag="LegacyRaw"/>
                                     <ComboBoxItem Content="Gamepad (XInput)" Tag="Gamepad"/>
                                 </ComboBox>
+                                <StackPanel x:Name="RawAimPanel" Visibility="Collapsed">
+                                    <TextBlock Text="Raw Input mouse or light gun" Margin="0,6,0,2"/>
+                                    <ComboBox x:Name="RawAimDevice" AutomationProperties.Name="Raw Input gun"/>
+                                    <WrapPanel Margin="0,4,0,4">
+                                        <Button x:Name="RefreshRaw" Content="Refresh" Padding="9,0" Margin="0,0,5,4"/>
+                                        <Button x:Name="PairRaw" Content="Pair trigger" Padding="9,0" Margin="0,0,5,4"/>
+                                        <Button x:Name="ClearRaw" Content="Use Fire binding" Padding="9,0" Margin="0,0,0,4"/>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="RawStatus" TextWrapping="Wrap" Foreground="#D4D4D8"/>
+                                    <CheckBox x:Name="RawWindow" Content="Gun calibrated to the game window"
+                                              ToolTip="Map the full absolute range to the game image. Leave off for desktop calibration."/>
+                                </StackPanel>
                                 <Button x:Name="BtnAimDevice" HorizontalAlignment="Left" Padding="12,0"
                                         Background="#2B2D34" Foreground="#FFFFFF" Content="Configure aim device"/>
                                 <TextBlock x:Name="AimSetupHint" Visibility="Collapsed" TextWrapping="Wrap" Foreground="#F2B7AE" Margin="0,3,0,6"/>
@@ -736,7 +748,7 @@
                                     <TextBlock Text="Key Bindings" FontSize="15"/>
                                     <TextBlock Text="Hold a pedal to step out of cover. Release it to take cover and reload."
                                                Foreground="#D4D4D8" TextWrapping="Wrap" Margin="0,3,0,7"/>
-                                    <TextBlock x:Name="RawTriggerHint" Text="Set the raw device trigger under Configure aim device."
+                                    <TextBlock x:Name="RawTriggerHint" Text="Configure the legacy helper from the launcher with the game closed."
                                                Foreground="#B1B2BA" TextWrapping="Wrap" Margin="0,0,0,7" Visibility="Collapsed"/>
                                     <Grid>
                                         <Grid.ColumnDefinitions>

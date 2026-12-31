@@ -10,6 +10,11 @@ Microsoft Defender SmartScreen may warn about a new or unsigned build. Download 
 
 For files with a GitHub build attestation, use `gh attestation verify .\YOUR-FILE -R davidptrssvea/Time-Crisis-5-Launcher` and check the reported workflow and revision. Older releases may have checksums only. Neither check is a Windows publisher signature or a guarantee of safety.
 
+## v1.0.33 · Light gun setup and ultrawide fullscreen
+
+- Choose a Raw Input mouse or light gun in **Aim & Controls** during solo or LAN play. **Pair trigger** can use a separate mouse or keyboard interface. Use **Save & Restart** from pause to apply changes.
+- **Keep 16:9 on ultrawide displays** draws solid black sides and asks Windows to keep the taskbar behind the focused game. The playable image and gun coordinates stay centered.
+
 ## v1.0.32 · Ultrawide displays and local co-op
 
 - **Display & Graphics → Keep 16:9 on ultrawide displays** is on by default for solo and LAN fullscreen. A 3440 × 1440 monitor gets a centered 2560 × 1440 game with black side bars. Turn it off for the previous full-width view. CRT stretch takes priority. Uncheck **Start in fullscreen** to change the window size.
@@ -104,7 +109,9 @@ If the game spends a round but the shot counter stays flat, the launcher now sen
 
 - Choose **Check for updates** on the launcher home screen. It checks GitHub for the latest stable release, downloads a newer installer if available and checks its SHA-256 against the GitHub asset digest. Confirm to install in the current folder and restart. Setup needs internet access to prepare the input helper. With Direct Start enabled, open **Settings.bat** and return to the home screen.
 - **Start (no coin)** is separate from **Credit / Start**. Start defaults to **1** for solo and local P1 and **2** for local P2. If a previous profile already uses the key, check the assigned alternative under **Aim & Controls**. With Free Play off, add credit before starting. Pedals still work.
-- In solo or LAN, choose **Raw input device (light gun)** and assign the gun to P1 in **Configure aim device**. A matched Raw Input mouse now drives both the game and sight. The router filters saturated Sinden bottom-right samples while keeping button events. Other devices fall back to the previous helper. Select **Raw input (legacy helper)** to compare.
+- In solo or LAN, select **Raw input device (light gun)** and choose the gun from the list. **Refresh** rescans connected devices. A saved gun must be connected at launch. **Automatic** keeps the existing P1 configuration and falls back to the legacy helper if no Raw Input mouse matches.
+- Leave **Gun calibrated to the game window** off for desktop calibration. Enable it when the gun maps its full absolute range to the playable image. This setting has no effect on relative mice.
+- If the sight moves but the trigger does not fire, select the gun explicitly, choose **Pair trigger** and pull it once. **Use Fire binding** clears the override. Changing the selected gun also clears the paired trigger. The router filters saturated Sinden bottom-right samples while keeping button events.
 - For troubleshooting, quit normally and check `Logs/latest-run.log`. Routed sessions also write `Logs/latest-routing.log` with client size, absolute input count, ignored corner samples and button totals per input slot. Solo uses input slot P1 on either game side.
 
 ## Installation
@@ -209,7 +216,7 @@ Use **Key Bindings** to remap keys and mouse buttons. Hold either pedal to step 
 
 For Sinden light guns, enable **Settings → Aim & Controls → Sinden Border**. Set the white border to 1–5% of each view’s shorter side (default 2%). Optional black edges separate adjacent borders. Solo uses one border. Local co-op draws one per player in all split-screen layouts and on separate displays. The border covers the edge of the picture without moving the sights. Turn off other border overlays to avoid double borders. Save and restart the game to apply changes.
 
-For a standard mouse, select **Windows mouse**. For a light gun that needs its own device profile, select **Raw input device**, open **Configure aim device**, and assign the device to P1. The launcher sets the player side in the Windows game engine. The game engine manages its own save files.
+For a standard mouse, select **Windows mouse**. For a light gun, select **Raw input device (light gun)** and choose the device directly. To edit a legacy profile, close the game and open **Configure aim device** from the launcher in Automatic or legacy mode. The launcher sets the player side in the Windows game engine. The game engine manages its own save files.
 
 **Mouse sensitivity** can be set between 50 and 200 percent per PC. At 100 percent, the crosshair follows the Windows pointer. Higher values move the crosshair faster near the center, while lower values give you finer control. You can still aim all the way to the edges of the screen.
 

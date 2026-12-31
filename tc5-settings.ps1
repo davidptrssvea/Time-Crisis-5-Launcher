@@ -244,6 +244,9 @@ function Get-TC5Settings {
         DepthOfField = $true
         MotionBlur = $false
         AimMode = 'Cursor'
+        RawAimPath = ''
+        RawTrigger = ''
+        RawWindow = $false
         Gamepad = Get-TC5DefaultGamepad
         MouseSensitivity = 100
         CrosshairMode = 'HD4K'
@@ -350,6 +353,10 @@ function Get-TC5Settings {
             if ([int]::TryParse([string]$value, [ref]$level) -and $level -ge 0 -and $level -le 100) {
                 $settings[$key] = $level
             }
+        } elseif ($key -eq 'RawAimPath') {
+            if ($value -is [string] -and $value.Length -le 1024) { $settings.RawAimPath = $value }
+        } elseif ($key -eq 'RawTrigger') {
+            if ($value -is [string] -and $value -match '^\d{1,3}:.{1,1024}$') { $settings.RawTrigger = $value }
         } elseif ($key -eq 'MouseSensitivity') {
             $parsed = 0
             if ([int]::TryParse([string]$value, [ref]$parsed) -and $parsed -ge 50 -and $parsed -le 200) {
@@ -999,7 +1006,12 @@ function Set-TC5AudioEnvironment($Start, $Settings) {
     $Start.EnvironmentVariables['TC5_GAME_VOLUME'] = [string]$Settings.GameVolume
 }
 
-function Get-TC5RawMouse([string]$Config, $Devices) {
+function Get-TC5RawMouse([string]$Config, $Devices, [string]$Selected = '') {
+    if ($Selected) {
+        $gun = $Devices | Where-Object { $_.IsMouse -and $_.Path -eq $Selected } | Select-Object -First 1
+        if (!$gun) { throw 'The selected Raw Input gun is unavailable. Reconnect it or select another device in Aim & Controls.' }
+        return $gun
+    }
     if (![IO.File]::Exists($Config)) { return }
     $ini = [IO.File]::ReadAllText($Config)
     if ($ini -notmatch '(?im)^\s*P1Mode\s*=\s*RAWINPUT\s*$') { return }
@@ -1039,8 +1051,9 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         $rawMouse = $null
         if ($settings.AimMode -eq 'RawDevice') {
             Initialize-TC5LocalInput
-            $rawMouse = Get-TC5RawMouse (Join-Path $script:TC5Root 'Input\config.ini') ([TC5LocalCoop.Device]::Scan())
-            if (!$rawMouse) { Write-TC5Log 'No matching P1 Raw Input mouse. Using the legacy input helper.' }
+            $rawMouse = Get-TC5RawMouse (Join-Path $script:TC5Root 'Input\config.ini') ([TC5LocalCoop.Device]::Scan()) $settings.RawAimPath
+            if ($rawMouse) { Write-TC5Log "Native Raw Input. Explicit device: $([bool]$settings.RawAimPath). Window mapping: $($settings.RawWindow). Paired trigger: $([bool]$settings.RawTrigger)." }
+            else { Write-TC5Log 'No matching P1 Raw Input mouse. Using the legacy input helper.' }
         }
         $keyboard = $settings.AimMode -eq 'Keyboard'
         if ($keyboard) { Assert-TC5Keyboard $settings; Initialize-TC5LocalInput }
@@ -1171,7 +1184,8 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
             if ($rawMouse) {
                 $profile.DevicePath = $rawMouse.Path
                 $profile.Sensitivity = $settings.MouseSensitivity
-                $profile.AbsoluteToWindow = $false
+                $profile.AbsoluteToWindow = $settings.RawWindow
+                $profile.TriggerToken = $settings.RawTrigger
             }
             $profile.Bindings = $settings.Bindings
             if ($keyboard) {

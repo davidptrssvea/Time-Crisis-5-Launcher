@@ -657,7 +657,65 @@ function Initialize-TC5SettingsView {
         $localEditor.Devices = @([TC5LocalCoop.Device]::Scan())
     }
 
+    $rawCombo = $settingsView.FindName('RawAimDevice')
+    $rawWindow = $settingsView.FindName('RawWindow')
+    $rawWindow.IsChecked = $settings.RawWindow
+    $rawStatus = $settingsView.FindName('RawStatus')
+    $rawPair = $settingsView.FindName('PairRaw')
+    $rawClear = $settingsView.FindName('ClearRaw')
+    $rawRefresh = $settingsView.FindName('RefreshRaw')
+    $rawState = @{ Path = $settings.RawAimPath; Trigger = $settings.RawTrigger; Updating = $false }
+
+    function Update-RawChoices {
+        $rawState.Updating = $true
+        try {
+            $rawCombo.Items.Clear()
+            $default = [Windows.Controls.ComboBoxItem]::new()
+            $default.Content = 'Automatic (P1 from Input/config.ini)'
+            $default.Tag = ''
+            [void]$rawCombo.Items.Add($default)
+            $mice = @()
+            try {
+                Initialize-TC5LocalInput
+                $mice = @([TC5LocalCoop.Device]::Scan() | Where-Object IsMouse)
+            } catch { $rawStatus.Text = 'Could not list devices. Check the input helper and refresh.' }
+            foreach ($device in $mice) {
+                $item = [Windows.Controls.ComboBoxItem]::new()
+                $item.Tag = $device.Path
+                $item.Content = $device.Label
+                [void]$rawCombo.Items.Add($item)
+            }
+            if ($rawState.Path -and $rawState.Path -notin @($mice | ForEach-Object Path)) {
+                $item = [Windows.Controls.ComboBoxItem]::new()
+                $item.Tag = $rawState.Path
+                $item.Content = 'Saved gun (unavailable)'
+                [void]$rawCombo.Items.Add($item)
+            }
+            Set-ComboByTag $rawCombo $rawState.Path
+        } finally { $rawState.Updating = $false }
+        Update-TriggerButtons
+    }
+
+    $rawRefresh.Add_Click({ $rawStatus.Text = ''; Update-RawChoices })
+    $rawCombo.Add_SelectionChanged({
+        if ($rawState.Updating -or !$rawCombo.SelectedItem) { return }
+        $rawState.Path = Get-ComboTag $rawCombo
+        $rawState.Trigger = ''
+        $rawStatus.Text = ''
+        Update-TriggerButtons
+        Update-ControlState
+    })
+    $rawClear.Add_Click({
+        $rawState.Trigger = ''
+        $rawStatus.Text = 'Using the normal Fire binding.'
+        Update-TriggerButtons
+    })
+
     function Update-TriggerButtons {
+        $rawCombo.IsEnabled = $rawRefresh.IsEnabled = !$localEditor.Picker
+        $rawPair.IsEnabled = $rawState.Path -and !$localEditor.Picker
+        $rawPair.Content = if ($rawState.Trigger) { 'Re-pair trigger' } else { 'Pair trigger' }
+        $rawClear.IsEnabled = $rawState.Trigger -and !$localEditor.Picker
         $paired = $localEditor.Key -and $localEditor.Players[$localEditor.Key].TriggerToken
         $pairTrigger.Content = if ($paired) { 'Re-pair trigger' } else { 'Pair trigger' }
         foreach ($side in 'Left','Right') {
@@ -685,10 +743,16 @@ function Initialize-TC5SettingsView {
             $localEditor.Started = [DateTime]::UtcNow
             $identifyButton.IsEnabled = $false
             Update-TriggerButtons
-            $deviceStatus.Text = "Press the $($localEditor.Key) button to pair now. Mouse buttons and keyboard keys supported. Esc cancels."
+            if ($localEditor.PairTarget -eq 'RawTrigger') {
+                $rawStatus.Text = 'Pull the trigger now. Mouse buttons and keyboard keys are supported. Esc cancels.'
+            } else {
+                $deviceStatus.Text = "Press the $($localEditor.Key) button to pair now. Mouse buttons and keyboard keys supported. Esc cancels."
+            }
             $pickerTimer.Start()
         } catch { Stop-DevicePicker; Show-TC5Error $_ }
     }
+    $rawPair.Tag = 'RawTrigger'
+    $rawPair.Add_Click($pairAction)
     $pairTrigger.Add_Click($pairAction)
     $settingsView.FindName('PairLeft').Add_Click($pairAction)
     $settingsView.FindName('PairRight').Add_Click($pairAction)
@@ -706,7 +770,9 @@ function Initialize-TC5SettingsView {
         }
         $identifyButton.IsEnabled = $true
         Update-TriggerButtons
-        $deviceStatus.Text = $Message
+        if ($localEditor.PairTarget -eq 'RawTrigger') { $rawStatus.Text = $Message }
+        else { $deviceStatus.Text = $Message }
+        $localEditor.PairTarget = ''
     }
 
     $identifyButton.Add_Click({
@@ -725,6 +791,11 @@ function Initialize-TC5SettingsView {
         if (-not $localEditor.Picker) { return }
         $chosen = $localEditor.Picker.ReadSelection()
         if ($chosen -and $localEditor.Picker.TriggerOnly) {
+            if ($localEditor.PairTarget -eq 'RawTrigger') {
+                $rawState.Trigger = $chosen
+                Stop-DevicePicker 'Trigger paired. Save to apply.'
+                return
+            }
             $other = if ($localEditor.Key -eq 'P1') { 'P2' } else { 'P1' }
             $inUse = foreach ($side in $other,$localEditor.Key) {
                 foreach ($field in 'TriggerToken','LeftPedalToken','RightPedalToken') {
@@ -983,6 +1054,9 @@ function Initialize-TC5SettingsView {
             DepthOfField     = if ($movieSafe.IsChecked) { [bool]$chkDoF.Tag } else { [bool]$chkDoF.IsChecked }
             MotionBlur       = [bool]$chkMotionBlur.IsChecked
             AimMode           = Get-ComboTag $cmbAimMode
+            RawAimPath        = $rawState.Path
+            RawTrigger        = $rawState.Trigger
+            RawWindow         = [bool]$rawWindow.IsChecked
             Gamepad           = $settings.Gamepad
             MouseSensitivity  = [int]$mouseSensitivity.Value
             SindenBorder     = [bool]$chkSinden.IsChecked
@@ -1057,20 +1131,30 @@ function Initialize-TC5SettingsView {
         $settingsView.FindName('SoloAimPanel').Visibility = if ($localMode) { 'Collapsed' } else { 'Visible' }
         $settingsView.FindName('LocalAimPanel').Visibility = if ($localMode) { 'Visible' } else { 'Collapsed' }
         $settingsView.FindName('LocalLayoutPanel').Visibility = if ($localMode) { 'Visible' } else { 'Collapsed' }
-        $btnAimDevice.IsEnabled = $rawDevice
+        $native = !$localMode -and $aimMode -eq 'RawDevice'
+        if (!$native -and $localEditor.PairTarget -eq 'RawTrigger') { Stop-DevicePicker }
+        $settingsView.FindName('RawAimPanel').Visibility = if ($native) { 'Visible' } else { 'Collapsed' }
+        if ($native -and !$rawCombo.Items.Count) { Update-RawChoices }
+        # The external configuration tool requires an idle game session.
+        $external = !$localMode -and $rawDevice -and (!$native -or !$rawState.Path)
+        $btnAimDevice.IsEnabled = $external -and !$pauseEditor
         $aimHint = $settingsView.FindName('AimSetupHint')
         $aimHint.Visibility = 'Collapsed'
-        if ($rawDevice -and !$localMode) {
+        if ($external -and !$pauseEditor) {
             $missing = @(Get-TC5MissingAimFiles)
             if ($missing.Count) {
                 $aimHint.Text = "Missing or empty in Input: $($missing -join ', '). Rerun Setup in your game folder to restore the helper."
                 $aimHint.Visibility = 'Visible'
             }
         }
-        $btnAimDevice.Visibility = if ($rawDevice) { 'Visible' } else { 'Collapsed' }
+        $btnAimDevice.Visibility = if ($btnAimDevice.IsEnabled) { 'Visible' } else { 'Collapsed' }
         $settingsView.FindName('SoloKeys').Visibility = if ($aimMode -eq 'Keyboard') { 'Visible' } else { 'Collapsed' }
         $mouseSensitivityPanel.Visibility = if ($aimMode -in 'Cursor','Keyboard') { 'Visible' } else { 'Collapsed' }
-        $settingsView.FindName('RawTriggerHint').Visibility = if ($rawDevice -and -not $localMode) { 'Visible' } else { 'Collapsed' }
+        $rawHint = $settingsView.FindName('RawTriggerHint')
+        $rawHint.Text = if (!$native) { 'Configure the legacy helper from the launcher with the game closed.' }
+            elseif (!$rawState.Path) { 'Select your gun above to pair its trigger directly. Automatic uses the existing P1 configuration.' }
+            else { 'Use the Fire binding or pair a trigger from a separate mouse or keyboard interface.' }
+        $rawHint.Visibility = if ($rawDevice -and -not $localMode) { 'Visible' } else { 'Collapsed' }
         $coopHostPanel.Visibility = if ($gameMode -eq 'LanJoin') { 'Visible' } else { 'Collapsed' }
         $playerSidePanel.Visibility = if ($gameMode -eq 'Solo') { 'Visible' } else { 'Collapsed' }
         if ($localMode -and -not $localEditor.Key) {

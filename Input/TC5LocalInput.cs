@@ -838,7 +838,6 @@ namespace TC5LocalCoop
         private readonly Dictionary<IntPtr, string> paths = new Dictionary<IntPtr, string>();
         private bool RouteTrigger(IntPtr device, int key, bool down)
         {
-            if (cabinets.Length != 2) return false;
             bool assigned = false;
             foreach (var cabinet in cabinets)
                 for (int i = 0; i < 3; i++)
