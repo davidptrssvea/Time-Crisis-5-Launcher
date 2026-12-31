@@ -153,7 +153,7 @@ function Invoke-TC5SettingsPadInput([int]$pressed, $navigation) {
         $targets = @(
             $settingsTabs.SelectedItem
             Get-TC5SettingsPadTargets $settingsTabs.SelectedContent
-            $btnCancel, $btnSave, $btnPlay | Where-Object { $_.IsEnabled -and $_.IsVisible }
+            $btnCancel, $settingsUpdate, $btnSave, $btnPlay | Where-Object { $_.IsEnabled -and $_.IsVisible }
         )
         $index = [Array]::IndexOf($targets, $focus)
         if ($index -lt 0) { $index = 0 }
@@ -298,6 +298,16 @@ function Initialize-TC5SettingsView {
     $btnSave = $settingsView.FindName('BtnSave')
     $btnPlay = $settingsView.FindName('BtnPlay')
     $status = $settingsView.FindName('StatusText')
+    $settingsUpdate = $settingsView.FindName('SettingsUpdate')
+    if ($pauseEditor) { $settingsUpdate.Visibility = 'Collapsed' }
+    else {
+        $settingsUpdate.ToolTip = "Installed version: v$script:TC5Version"
+        $settingsUpdate.Add_Click({
+            Stop-RecoilTest
+            $update.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent, $update))
+        })
+    }
+    $settingsView.FindName('LocalBezel').IsChecked = $settings.LocalBezel
     $btnAimDevice = $settingsView.FindName('BtnAimDevice')
 
     function Set-ComboByTag($combo, $tagVal) {
@@ -355,6 +365,7 @@ function Initialize-TC5SettingsView {
     Set-ComboByTag $cmbDetail $settings.DetailLevel
     $chkAO.IsChecked = $settings.AmbientOcclusion
     $chkBloom.IsChecked = $settings.Bloom
+    $settingsView.FindName('ProtectWide').IsChecked = $settings.ProtectWide
     $movieSafe.IsChecked = $settings.CutsceneCompatibility
     $chkDoF.Tag = $settings.DepthOfField
     $chkDoF.IsChecked = $movieSafe.IsChecked -or $settings.DepthOfField
@@ -376,6 +387,10 @@ function Initialize-TC5SettingsView {
         $box
     }
     for ($i=0; $i -lt 4; $i++) { $soloBoxes[$i].SelectedItem = $settings.KeyboardDirections[$i] }
+    $settingsView.FindName('ArrowAim').Add_Click({
+        $directions = 'Up','Left','Down','Right'
+        for ($i=0; $i -lt 4; $i++) { $soloBoxes[$i].SelectedItem = $directions[$i] }
+    })
     $mouseSensitivity.Value = $settings.MouseSensitivity
     $chkSinden = $settingsView.FindName('ChkSinden')
     $sindenOptions = $settingsView.FindName('SindenOptions')
@@ -423,6 +438,7 @@ function Initialize-TC5SettingsView {
     Set-ComboByTag ($settingsView.FindName('RedSpeed')) "$($settings.RedSpeed)"
     $chkFreePlay.IsChecked = $settings.FreePlay
     $chkRecoilOutput.IsChecked = $settings.RecoilOutput
+    $settingsView.FindName('AmmoOnlyRecoil').IsChecked = $settings.AmmoOnlyRecoil
     $chkDirectStart.IsChecked = $settings.DirectStart
     Set-ComboByTag $cmbDifficulty $settings.Difficulty
     Set-ComboByTag $cmbTextLanguage $settings.TextLanguage
@@ -962,6 +978,7 @@ function Initialize-TC5SettingsView {
             RenderHeight     = [int](Get-ComboTag $cmbRenderHeight)
             AmbientOcclusion = [bool]$chkAO.IsChecked
             Bloom            = [bool]$chkBloom.IsChecked
+            ProtectWide      = [bool]$settingsView.FindName('ProtectWide').IsChecked
             CutsceneCompatibility = [bool]$movieSafe.IsChecked
             DepthOfField     = if ($movieSafe.IsChecked) { [bool]$chkDoF.Tag } else { [bool]$chkDoF.IsChecked }
             MotionBlur       = [bool]$chkMotionBlur.IsChecked
@@ -979,6 +996,7 @@ function Initialize-TC5SettingsView {
             GameMode         = Get-ComboTag $cmbGameMode
             LocalLayout      = Get-ComboTag $cmbLocalLayout
             LocalBackground  = $settings.LocalBackground
+            LocalBezel       = [bool]$settingsView.FindName('LocalBezel').IsChecked
             LocalAudioP1     = Get-ComboTag ($settingsView.FindName('AudioP1'))
             LocalAudioP2     = Get-ComboTag ($settingsView.FindName('AudioP2'))
             LocalDisplayP1   = $settings.LocalDisplayP1
@@ -997,6 +1015,7 @@ function Initialize-TC5SettingsView {
             RedSpeed         = [int](Get-ComboTag ($settingsView.FindName('RedSpeed')))
             FreePlay         = [bool]$chkFreePlay.IsChecked
             RecoilOutput     = [bool]$chkRecoilOutput.IsChecked
+            AmmoOnlyRecoil   = [bool]$settingsView.FindName('AmmoOnlyRecoil').IsChecked
             DirectStart      = [bool]$chkDirectStart.IsChecked
             PauseKey         = Get-ComboTag $pauseKeyChoice
             PauseButton      = Get-ComboTag $pauseButtonChoice
@@ -1023,6 +1042,7 @@ function Initialize-TC5SettingsView {
         $gameMode = Get-ComboTag $cmbGameMode
         $localMode = $gameMode -eq 'LocalCoop'
         Update-RenderControls
+        $settingsView.FindName('ProtectWide').IsEnabled = !$localMode -and $chkFullscreen.IsChecked
         $cmbRes.IsEnabled = -not $localMode -and -not $chkFullscreen.IsChecked
         $settingsView.FindName('CrtStretch').IsEnabled = !$localMode -and $chkFullscreen.IsChecked -and $aimMode -in 'RawDevice','Gamepad','Keyboard'
         foreach ($opt in 'PracticeAmmo','PracticeLife','PracticeFull','RedSpeed') {
@@ -1032,12 +1052,21 @@ function Initialize-TC5SettingsView {
         $settingsView.FindName('FullscreenHint').Text = if ($localMode) {
             'Choose the local co-op layout and displays under Game & System.'
         } elseif ($chkFullscreen.IsChecked) {
-            'Fullscreen uses the desktop. Use the 3D limit or percentage above for performance.'
+            'Window resolution is saved for windowed mode. Use the render limit above in fullscreen.'
         } else { 'Windowed mode uses the selected resolution.' }
         $settingsView.FindName('SoloAimPanel').Visibility = if ($localMode) { 'Collapsed' } else { 'Visible' }
         $settingsView.FindName('LocalAimPanel').Visibility = if ($localMode) { 'Visible' } else { 'Collapsed' }
         $settingsView.FindName('LocalLayoutPanel').Visibility = if ($localMode) { 'Visible' } else { 'Collapsed' }
         $btnAimDevice.IsEnabled = $rawDevice
+        $aimHint = $settingsView.FindName('AimSetupHint')
+        $aimHint.Visibility = 'Collapsed'
+        if ($rawDevice -and !$localMode) {
+            $missing = @(Get-TC5MissingAimFiles)
+            if ($missing.Count) {
+                $aimHint.Text = "Missing or empty in Input: $($missing -join ', '). Rerun Setup in your game folder to restore the helper."
+                $aimHint.Visibility = 'Visible'
+            }
+        }
         $btnAimDevice.Visibility = if ($rawDevice) { 'Visible' } else { 'Collapsed' }
         $settingsView.FindName('SoloKeys').Visibility = if ($aimMode -eq 'Keyboard') { 'Visible' } else { 'Collapsed' }
         $mouseSensitivityPanel.Visibility = if ($aimMode -in 'Cursor','Keyboard') { 'Visible' } else { 'Collapsed' }
@@ -1095,11 +1124,9 @@ function Initialize-TC5SettingsView {
         try {
             Assert-TC5NotRunning
             $inputDir = Join-Path $PSScriptRoot 'Input'
-            foreach ($name in 'DemulShooter_GUI.exe', 'DsCore.dll') {
-                $required = Join-Path $inputDir $name
-                if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
-                    throw "Cannot configure the aim device. Missing file: $required`r`nRun Time-Crisis-5-Launcher-Setup.exe again in this game folder to rebuild the input helper."
-                }
+            $missing = @(Get-TC5MissingAimFiles)
+            if ($missing.Count) {
+                throw "Cannot configure the aim device. Missing or empty in Input: $($missing -join ', ').`r`nRun Time-Crisis-5-Launcher-Setup.exe again in this game folder to rebuild the input helper."
             }
             $inputConfig = [IO.FileInfo]::new((Join-Path $inputDir 'config.ini'))
             if ($inputConfig.Exists -and $inputConfig.IsReadOnly) { $inputConfig.IsReadOnly = $false }
@@ -1333,10 +1360,12 @@ public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref i
     $poll.Interval = [TimeSpan]::FromMilliseconds(150)
     $update.Add_Click({
         if ($check.Worker) { return }
-        $homeStatus.Text = 'Checking GitHub for a stable update...'
+        $check.Status = if ($settingsHost.IsVisible) { $status } else { $homeStatus }
+        $check.Status.Text = 'Checking for updates...'
         $check.Worker = [PowerShell]::Create()
         [void]$check.Worker.AddScript('param($file) . $file; Get-TC5Update').AddArgument((Join-Path $PSScriptRoot 'tc5-update.ps1'))
         $check.Pending = $check.Worker.BeginInvoke()
+        $btnPlay.IsEnabled = $btnSave.IsEnabled = $btnCancel.IsEnabled = $settingsUpdate.IsEnabled = $false
         $play.IsEnabled = $options.IsEnabled = $update.IsEnabled = $false
         $poll.Start()
     })
@@ -1347,21 +1376,22 @@ public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref i
         try {
             $result = $check.Worker.EndInvoke($check.Pending)
             if ($check.Worker.HadErrors) { throw $check.Worker.Streams.Error[0] }
-            if (!$result.Count) { $homeStatus.Text = 'You have the latest stable version.'; return }
+            if (!$result.Count) { $check.Status.Text = "v$script:TC5Version is up to date."; return }
             $download = $result[0]
-            $prompt = "Install v$($download.Version) in this folder? Setup will download and build the input helper, keep your settings and restart the launcher."
+            $prompt = "Install v$($download.Version) in this folder? Setup will download and build the input helper, keep saved settings and restart the launcher. Unsaved changes will be lost."
             if ([Windows.MessageBox]::Show($window,$prompt,'Time Crisis 5 update','YesNo','Question') -eq 'Yes') {
                 $scriptFile = Join-Path $PSScriptRoot 'tc5-update.ps1'
                 $argsLine = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -STA -File "{0}" -WaitFor {1} -Package "{2}" -Digest {3}' -f $scriptFile,$PID,$download.Path,$download.Hash
                 Start-Process -FilePath "$PSHOME\powershell.exe" -WindowStyle Hidden -ArgumentList $argsLine -ErrorAction Stop
                 $download = $null
                 $window.Close()
-            } else { $homeStatus.Text = 'Update cancelled.' }
-        } catch { $homeStatus.Text = 'Update check failed. Check your connection and try again.' }
+            } else { $check.Status.Text = 'Update cancelled.' }
+        } catch { $check.Status.Text = 'Update check failed. Please retry.' }
         finally {
             if ($download) { [IO.File]::Delete($download.Path) }
             $check.Worker.Dispose()
             $check.Worker = $null
+            $btnPlay.IsEnabled = $btnSave.IsEnabled = $btnCancel.IsEnabled = $settingsUpdate.IsEnabled = $true
             $play.IsEnabled = $options.IsEnabled = $update.IsEnabled = $true
         }
     })
@@ -1383,7 +1413,12 @@ public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref i
         $mode.Text = $label
         $network = $saved.GameMode -in 'LanHost','LanJoin'
         $window.FindName('HomeType').Text = if ($network) { 'NETWORK PLAY' } else { 'LOCAL PLAY' }
-        $window.FindName('HomeDisplay').Text = "$($saved.Resolution)     /     $difficulty     /     $($saved.AimMode)"
+        $display = if ($saved.GameMode -eq 'LocalCoop') { 'Local co-op' }
+                   elseif ($saved.Fullscreen) {
+                       try { (Resolve-TC5DisplaySettings $saved).Resolution } catch { 'Fullscreen' }
+                   }
+                   else { $saved.Resolution }
+        $window.FindName('HomeDisplay').Text = "$display     /     $difficulty     /     $($saved.AimMode)"
         $window.FindName('PauseLabel').Text = if ($saved.PauseKey -eq 'Escape') { 'Esc' } else { $saved.PauseKey }
         $localButton.Content = if ($saved.GameMode -eq 'Solo') { 'Two players' } else { 'Solo play' }
         $play.Content = switch ($saved.GameMode) {

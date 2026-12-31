@@ -303,19 +303,32 @@ namespace TC5LocalCoop
 
         public static Rectangle[] GetCabinetBounds(bool fullscreenFit)
         {
+            return GetCabinetBounds(fullscreenFit, false);
+        }
+
+        public static Rectangle[] GetCabinetBounds(bool fullscreenFit, bool bezel)
+        {
             IntPtr previous = Native.SetThreadDpiAwarenessContext(new IntPtr(-4));
             try
             {
                 Rectangle workArea = fullscreenFit ? Screen.PrimaryScreen.Bounds : Screen.PrimaryScreen.WorkingArea;
-                int width = Math.Min(1920, Math.Min(workArea.Width / 2, workArea.Height * 16 / 9));
-                width -= width % 16;
-                if (width < 320) throw new InvalidOperationException("Local co-op needs a desktop at least 640 pixels wide.");
-                int height = width * 9 / 16;
-                int left = workArea.Left + (workArea.Width - 2 * width) / 2;
-                int top = workArea.Top + (workArea.Height - height) / 2;
-                return new[] { new Rectangle(left, top, width, height), new Rectangle(left + width, top, width, height) };
+                return FitViews(workArea, fullscreenFit && bezel);
             }
             finally { if (previous != IntPtr.Zero) Native.SetThreadDpiAwarenessContext(previous); }
+        }
+
+        public static Rectangle[] FitViews(Rectangle workArea, bool bezel)
+        {
+            int pad = bezel ? Math.Max(4, Math.Min(32, workArea.Width / 96)) : 0;
+            int width = Math.Min(1920, Math.Min(workArea.Width / 2 - 2 * pad, (workArea.Height - 2 * pad) * 16 / 9));
+            width -= width % 16;
+            if (width < 320 && bezel) return FitViews(workArea, false);
+            if (width < 320) throw new InvalidOperationException("Local co-op needs a desktop at least 640 pixels wide.");
+            int height = width * 9 / 16;
+            int center = workArea.Left + workArea.Width / 2;
+            int top = workArea.Top + (workArea.Height - height) / 2;
+            return new[] { new Rectangle(center - width - pad, top, width, height),
+                new Rectangle(center + pad, top, width, height) };
         }
 
         // Keep both UE3 back buffers at the Fit resolution. D3D9 scales each
@@ -357,8 +370,9 @@ namespace TC5LocalCoop
     internal sealed class CabinetBackground : Form
     {
         private readonly Bitmap artwork;
+        private readonly Rectangle[] frames;
 
-        internal CabinetBackground(Rectangle screen, Rectangle[] views, string path)
+        internal CabinetBackground(Rectangle screen, Rectangle[] views, string path, bool bezel)
         {
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -375,6 +389,10 @@ namespace TC5LocalCoop
                 bars.Exclude(hole);
             }
             Region = bars;
+            if (bezel && views[1].Left > views[0].Right) {
+                frames = (Rectangle[])views.Clone();
+                for (int i = 0; i < frames.Length; i++) frames[i].Offset(-screen.X, -screen.Y);
+            }
             artwork = LoadArtwork(path, screen.Size);
         }
 
@@ -442,6 +460,17 @@ namespace TC5LocalCoop
         {
             if (artwork == null) base.OnPaintBackground(e);
             else e.Graphics.DrawImageUnscaled(artwork, 0, 0);
+            if (frames == null) return;
+            int stroke = Math.Max(2, ClientSize.Width / 600);
+            for (int i = 0; i < frames.Length; i++) {
+                Rectangle rect = Rectangle.Inflate(frames[i], stroke, stroke);
+                Color color = i == 0 ? Color.FromArgb(238, 66, 54) : Color.FromArgb(54, 166, 242);
+                using (var edge = new Pen(color, stroke))
+                    e.Graphics.DrawRectangle(edge, rect);
+            }
+            int center = (frames[0].Right + frames[1].Left) / 2;
+            using (var divider = new Pen(Color.FromArgb(85, 90, 101), stroke))
+                e.Graphics.DrawLine(divider, center, frames[0].Top, center, frames[0].Bottom);
         }
 
         protected override void Dispose(bool disposing)
@@ -852,12 +881,13 @@ namespace TC5LocalCoop
                 bool separate = profiles.Any(profile => !String.IsNullOrEmpty(profile.DisplayId));
                 bool fill = !separate && Environment.GetEnvironmentVariable("TC5_SPLIT_FILL") == "1";
                 bool fit = !separate && !fill && Environment.GetEnvironmentVariable("TC5_SPLIT_FIT") == "1";
+                bool bezel = fit && Environment.GetEnvironmentVariable("TC5_BEZEL") == "1";
                 layout = separate
                     ? Desktop.GetFullscreenBounds(profiles[0].DisplayId, profiles[1].DisplayId)
-                    : fill ? Desktop.GetFillBounds(Screen.PrimaryScreen.Bounds) : Desktop.GetCabinetBounds(fit);
+                    : fill ? Desktop.GetFillBounds(Screen.PrimaryScreen.Bounds) : Desktop.GetCabinetBounds(fit, bezel);
                 if (!separate && !fill)
                     background = new CabinetBackground(Screen.PrimaryScreen.Bounds, layout,
-                        Environment.GetEnvironmentVariable("TC5_SPLIT_BACKGROUND"));
+                        Environment.GetEnvironmentVariable("TC5_SPLIT_BACKGROUND"), bezel);
             }
             cabinets = profiles.Select((profile, index) => new Cabinet(windows[index], profile, message)).ToArray();
             RefreshDevices(true);

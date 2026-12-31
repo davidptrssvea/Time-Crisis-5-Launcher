@@ -137,6 +137,10 @@ function Get-TC5KeyboardBindings {
 
 function Assert-TC5Keyboard($settings) {
     $keys = @($settings.KeyboardDirections) + @($settings.KeyboardBindings.Values)
+    $conflicts = @($settings.KeyboardDirections | Where-Object { $_ -in $settings.KeyboardBindings.Values })
+    if ($conflicts.Count) {
+        throw "Keyboard aim and actions share $($conflicts -join ', '). Choose different aim keys under Aim & Controls or click Use arrow keys."
+    }
     if ($settings.KeyboardDirections.Count -ne 4 -or ($keys -match 'MouseButton') -or
         @($keys | Sort-Object -Unique).Count -ne $keys.Count) {
         throw 'Use distinct keyboard keys for aiming, shooting and all other controls.'
@@ -233,6 +237,7 @@ function Get-TC5Settings {
         DetailLevel = 'High'
         RenderScale = 100
         RenderHeight = 0
+        ProtectWide = $true
         CutsceneCompatibility = $true
         AmbientOcclusion = $true
         Bloom = $true
@@ -248,6 +253,7 @@ function Get-TC5Settings {
         GameMode = 'Solo'
         LocalLayout = 'SideBySide'
         LocalBackground = ''
+        LocalBezel = $false
         LocalAudioP1 = ''
         LocalAudioP2 = ''
         LocalDisplayP1 = ''
@@ -270,6 +276,7 @@ function Get-TC5Settings {
         CoopSafeVideo = $false
         CrtStretch = $false
         RecoilOutput = $false
+        AmmoOnlyRecoil = $false
         DirectStart = $false
         PauseKey = 'Escape'
         PauseButton = 'Menu'
@@ -447,6 +454,22 @@ function Assert-TC5NotRunning {
     }
 }
 
+function Get-TC5MissingAimFiles {
+    $dir = Join-Path $script:TC5Root 'Input'
+    foreach ($name in 'DemulShooter_GUI.exe', 'DsCore.dll') {
+        $file = [IO.FileInfo]::new((Join-Path $dir $name))
+        if (!$file.Exists -or !$file.Length) { $name }
+    }
+}
+
+function Get-TC5FullscreenSize([int]$Width, [int]$Height, [bool]$ProtectWide) {
+    # Keep a small tolerance for displays such as 1366x768.
+    if ($ProtectWide -and $Width -gt 1.8 * $Height) {
+        $Width = 2 * [Math]::Round($Height * 8.0 / 9)
+    }
+    return '{0}x{1}' -f $Width, $Height
+}
+
 function Resolve-TC5DisplaySettings($Settings) {
     if ($Settings.GameMode -eq 'LocalCoop' -or -not $Settings.Fullscreen) { return $Settings }
     Initialize-TC5WindowActivation
@@ -455,7 +478,8 @@ function Resolve-TC5DisplaySettings($Settings) {
     # user's windowed size intact for the settings dialog and the next launch.
     $effective = [ordered]@{}
     foreach ($key in $Settings.Keys) { $effective[$key] = $Settings[$key] }
-    $effective.Resolution = '{0}x{1}' -f $pixels[0], $pixels[1]
+    $effective.Resolution = Get-TC5FullscreenSize $pixels[0] $pixels[1] $Settings.ProtectWide
+    $effective.Pillarbox = $effective.Resolution -ne ('{0}x{1}' -f $pixels[0], $pixels[1])
     return $effective
 }
 
@@ -1059,6 +1083,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
             $engineSettings.Fullscreen = $false
             $windowMode = 'Windowed'
         }
+        $pillarbox = !$crt -and $settings.Fullscreen -and $engineSettings.Pillarbox
         $output = $engineSettings.Resolution
         $engineSettings = Resolve-TC5RenderSettings $engineSettings
         $scaled = $engineSettings.Resolution -ne $output
@@ -1073,9 +1098,10 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         $start.UseShellExecute = $false
         $start.EnvironmentVariables['OPENSSL_CONF'] = $sslCnf
         $start.EnvironmentVariables['__COMPAT_LAYER'] = 'WIN8RTM HIGHDPIAWARE'
-        $start.EnvironmentVariables['TC5_PRESENT_SIZE'] = if ($scaled -and !$crt) { "$($engineSettings.Resolution),$output" } else { '' }
-        $start.EnvironmentVariables['TC5_CRT_AIM'] = if ($crt -or ($scaled -and $routed)) { '1' } else { '0' }
-        if ($crt -or ($scaled -and $routed)) {
+        $start.EnvironmentVariables['TC5_PILLARBOX'] = if ($pillarbox) { '1' } else { '0' }
+        $start.EnvironmentVariables['TC5_PRESENT_SIZE'] = if (($scaled -or $pillarbox) -and !$crt) { "$($engineSettings.Resolution),$output" } else { '' }
+        $start.EnvironmentVariables['TC5_CRT_AIM'] = if ($crt -or (($scaled -or $pillarbox) -and $routed)) { '1' } else { '0' }
+        if ($crt -or (($scaled -or $pillarbox) -and $routed)) {
             $start.EnvironmentVariables['TC5_SPLIT_FILL'] = '1'
             $start.EnvironmentVariables['TC5_FILL_VIEWPORT'] = $engineSettings.Resolution
         }
@@ -1102,7 +1128,7 @@ function Start-TC5Game($settings = (Get-TC5Settings), $LauncherWindow) {
         Write-TC5Log "Text language: $($settings.TextLanguage). Voice language: $($settings.VoiceLanguage)."
         Write-TC5Log "Game mode: $($settings.GameMode). Mouse sensitivity: $mouseSensitivity%. Free Play: $($settings.FreePlay)."
         Write-TC5Log "Render: $($width)x$height. Cap: $($settings.FrameCap). Low latency: $($settings.LowLatency). Sinden: $($settings.SindenBorder). Side: $($playerArgs.Split(" ")[0])"
-        if ($settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput 1 }
+        if ($settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput 1 $settings.AmmoOnlyRecoil }
         if (-not $routed) {
             $aim = [Diagnostics.ProcessStartInfo]::new($inputExe)
             $aim.Arguments = '-target=es3 -rom=tc5'

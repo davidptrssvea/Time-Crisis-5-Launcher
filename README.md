@@ -10,6 +10,15 @@ Microsoft Defender SmartScreen may warn about a new or unsigned build. Download 
 
 For files with a GitHub build attestation, use `gh attestation verify .\YOUR-FILE -R davidptrssvea/Time-Crisis-5-Launcher` and check the reported workflow and revision. Older releases may have checksums only. Neither check is a Windows publisher signature or a guarantee of safety.
 
+## v1.0.32 · Ultrawide displays and local co-op
+
+- **Display & Graphics → Keep 16:9 on ultrawide displays** is on by default for solo and LAN fullscreen. A 3440 × 1440 monitor gets a centered 2560 × 1440 game with black side bars. Turn it off for the previous full-width view. CRT stretch takes priority. Uncheck **Start in fullscreen** to change the window size.
+- In **Game & System**, choose local co-op and **Fullscreen Split-Screen (Fit)** to enable **Arcade bezel and center divider**. The frame surrounds each view and works with a custom background. On small views the bezel uses a 720p source unless a lower render limit or Compatibility video applies.
+- On separate displays, the client, menus and gun coordinates now follow their respective sizes. Test the center and corners on both guns after changing layouts.
+- For double kicks, enable **Ammo-only recoil (P1 and P2)** alongside TCP outputs. Only a drop of one round on the same weapon triggers a pulse. Unlimited ammo or missing HUD updates can result in missed kicks. The default pairs HUD and counter events.
+- **Aim & Controls → Keyboard → Use arrow keys** frees A and D for the pedals. The Raw Input setup page names missing helper files.
+- **Check for updates** is also available on the launcher's Settings screen. If a frontend starts the game directly, open **Play Time Crisis 5.exe** separately. Hold left Shift to bypass direct start.
+
 ## v1.0.31 · Mini PC graphics and cutscenes
 
 Open **Settings → Display & Graphics** and click **Low Spec / Mini PC**, then save and start the game. This sets a 720p limit for the 3D scene, a 60 FPS cap, low detail and 2× texture filtering. It turns off MSAA, shadows and Low Latency. Your monitor, window size and controls stay as configured.
@@ -77,7 +86,7 @@ If the game spends a round but the shot counter stays flat, the launcher now sen
 
 **Local co-op** — Small desktops now use a 720p source per player. Only routed trigger events reach the game while the input router is active. Aim follows the Direct3D surface when the driver changes its size. Duplicate monitor interface paths fall back to Windows display names. If you previously saved duplicate monitors, refresh the list and reselect the displays.
 
-**Compatibility video** — For black blocks near the right edge, try the new 960 × 540 profile. It also disables motion blur and depth of field. The per-player logs in Logs/latest-hard-mode-p1.log and Logs/latest-hard-mode-p2.log show Direct3D surface sizes.
+**Compatibility video** — For black blocks near the right edge, try the new 960 × 540 profile. It disables motion blur. Cutscene compatibility keeps depth of field on. The per-player logs in Logs/latest-hard-mode-p1.log and Logs/latest-hard-mode-p2.log show Direct3D surface sizes.
 
 ## Cabinet controls and practice in v1.0.22
 

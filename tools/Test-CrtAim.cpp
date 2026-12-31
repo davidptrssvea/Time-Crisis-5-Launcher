@@ -50,14 +50,15 @@ int main()
     crtAim = true;
     assert(AimMessagePosition() == MAKELPARAM(320,240));
     assert(values[0] == 320 && values[1] == 240 && values[2] == 640 && values[3] == 480);
-    const SIZE clients[] = {{640,480},{320,480},{320,480},{800,480},{400,480}};
+    const SIZE clients[] = {{640,480},{320,480},{320,480},{800,480},{400,480},
+        {2560,1440},{1920,1080},{3440,1440},{912,513},{3840,2160}};
     const unsigned samples[] = {0,16384,32768,49151,65535};
     unsigned tests = 0;
-    for (int i = 0; i < 5; ++i) {
+    for (size_t i = 0; i < ARRAYSIZE(clients); ++i) {
         const SIZE client = clients[i];
-        origin = i == 2 || i == 4 ? client.cx : 0;
+        origin = i == 5 ? 440 : i == 6 ? -1920 : i == 7 ? 1920 : i == 2 || i == 4 ? client.cx : 0;
         bounds = {0,0,client.cx,client.cy};
-        const SIZE frames[] = {{1280,720},{960,540},{640,360}};
+        const SIZE frames[] = {{1280,720},{960,540},{640,360},{2560,1440},{1920,1080}};
         for (SIZE frame : frames) {
             displayFrame = MAKELONG(frame.cx, frame.cy);
             const SIZE limits[] = {client,frame,{800,450},{0,0},{480,480},{-1,900}};
@@ -93,10 +94,11 @@ int main()
     displayFrame = 0;
     AimInViewport();
     assert(values[2] == 1280 && values[3] == 720);
+    bounds = {0,0,400,480};
     crtAim = false;
     displayFrame = MAKELONG(960,540);
     assert(AimMessagePosition() == MAKELPARAM(959,539));
     fillSize = {};
     assert(AimMessagePosition() == MAKELPARAM(399,479));
-    printf("PASS %u CRT cases, startup fallback and legacy routing\n", tests);
+    printf("PASS %u CRT and scaled aim cases, startup fallback and legacy routing\n", tests);
 }

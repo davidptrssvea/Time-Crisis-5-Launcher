@@ -519,6 +519,8 @@
                                       ToolTip="Keep Depth of Field on and scale the complete frame to prevent black videos. Turn off to scale only the 3D scene."/>
                             <TextBlock Text="Keeps Depth of Field on and scales the whole frame, including the HUD."
                                        TextWrapping="Wrap" FontSize="11" Foreground="#B1B2BA" Margin="0,0,0,4"/>
+                            <CheckBox x:Name="ProtectWide" Content="Keep 16:9 on ultrawide displays"
+                                      ToolTip="Center solo and LAN fullscreen with black side bars. CRT stretch takes priority."/>
                             <CheckBox x:Name="CrtStretch" Content="CRT stretch to desktop (Raw Input mouse or gamepad)" ToolTip="Set Windows to your CRT resolution first. Scales a 720p frame to the full desktop."/>
                             <TextBlock x:Name="FullscreenHint" Text="Fullscreen uses the desktop resolution."
                                        TextWrapping="Wrap" FontSize="11" Foreground="#B1B2BA" Margin="0,8,0,0"/>
@@ -557,8 +559,13 @@
                                 </ComboBox>
                                 <Button x:Name="BtnAimDevice" HorizontalAlignment="Left" Padding="12,0"
                                         Background="#2B2D34" Foreground="#FFFFFF" Content="Configure aim device"/>
+                                <TextBlock x:Name="AimSetupHint" Visibility="Collapsed" TextWrapping="Wrap" Foreground="#F2B7AE" Margin="0,3,0,6"/>
                                 <StackPanel x:Name="SoloKeys" Visibility="Collapsed">
-                                    <TextBlock Text="Keyboard aim · Up / Left / Down / Right"/>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" x:Name="ArrowAim" Content="Use arrow keys" Padding="10,3"
+                                                ToolTip="Free A and D for the pedals. Other bindings stay unchanged."/>
+                                        <TextBlock Text="Keyboard aim · Up / Left / Down / Right" VerticalAlignment="Center"/>
+                                    </DockPanel>
                                     <UniformGrid Columns="4">
                                         <ComboBox x:Name="SoloUp" AutomationProperties.Name="Solo aim up"/>
                                         <ComboBox x:Name="SoloLeft" AutomationProperties.Name="Solo aim left"/>
@@ -707,6 +714,8 @@
                                     CornerRadius="8" Padding="12,10" Margin="0,6,0,4">
                                 <StackPanel>
                                     <CheckBox x:Name="ChkRecoilOutput" Content="Recoil, reload and ammo outputs (TCP)"/>
+                                    <CheckBox x:Name="AmmoOnlyRecoil" Content="Ammo-only recoil (P1 and P2)"
+                                              ToolTip="Try this for double kicks. Only a single round spent on the same weapon triggers recoil. Unlimited ammo may give no kicks."/>
                                     <TextBlock Text="Connect one output app to 127.0.0.1:8000. Each player has separate signals."
                                                Foreground="#B1B2BA" TextWrapping="Wrap" Margin="0,3,0,0"/>
                                     <StackPanel x:Name="RecoilTestPanel" Margin="0,8,0,0">
@@ -892,6 +901,8 @@
                                         <TextBlock x:Name="BackgroundStatus" TextTrimming="CharacterEllipsis"
                                                    VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
                                     </DockPanel>
+                                    <CheckBox x:Name="LocalBezel" Content="Arcade bezel and center divider"
+                                              ToolTip="Inset both views slightly and frame P1 in red and P2 in blue."/>
                                     <TextBlock Text="One image spans both views. Keep artwork near the top and bottom."
                                                Foreground="#B1B2BA" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="11"/>
                                 </StackPanel>
@@ -986,6 +997,8 @@
         <Border Grid.Row="2" BorderBrush="#41434B" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,10,0,0">
             <DockPanel LastChildFill="True">
                 <Button x:Name="BtnCancel" DockPanel.Dock="Left" Content="_Back" Width="100"
+                        Background="#2B2D34" BorderBrush="#4B4B56" Foreground="#FFFFFF"/>
+                <Button x:Name="SettingsUpdate" DockPanel.Dock="Left" Content="Check for updates" Margin="8,0,0,0"
                         Background="#2B2D34" BorderBrush="#4B4B56" Foreground="#FFFFFF"/>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                     <Button x:Name="BtnSave" Content="_Save" Width="105" Margin="0,0,9,0"

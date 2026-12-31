@@ -21,6 +21,7 @@ namespace TC5LocalCoop
         // array once so the output thread never sees a half-attached pair.
         private volatile CabinetShots[] cabinets;
         private readonly int players;
+        private readonly bool ammoOnly;
         private readonly OutputLog log;
         private readonly object attachment = new object();
         private int connections;
@@ -43,7 +44,7 @@ namespace TC5LocalCoop
                 if (String.IsNullOrEmpty(path)) return;
                 try
                 {
-                    File.WriteAllText(path, "TC5 v1.0.27 | TCP only. Gun and COM port status unknown.\r\n");
+                    File.WriteAllText(path, "TC5 v1.0.32 | TCP only. Gun and COM port status unknown.\r\n");
                     file = path;
                 }
                 catch (IOException) { }
@@ -96,12 +97,19 @@ namespace TC5LocalCoop
             return new RecoilOutput(players, null, false, logPath);
         }
 
-        private RecoilOutput(int playerCount, Process[] games, bool test, string path)
+        public static RecoilOutput StartSession(int players, string logPath, bool ammoOnly)
+        {
+            return new RecoilOutput(players, null, false, logPath, ammoOnly);
+        }
+
+        private RecoilOutput(int playerCount, Process[] games, bool test, string path, bool ammoOnly = false)
         {
             if (playerCount < 1 || playerCount > 2)
                 throw new ArgumentException("Recoil output needs one or two players.");
             players = playerCount;
+            this.ammoOnly = ammoOnly;
             log = new OutputLog(path);
+            log.Write("Shot source=" + (ammoOnly ? "ammo only" : "paired ammo and counter"));
             try
             {
                 if (test) testAmmo = new int[] { 99, 99 };
@@ -153,7 +161,7 @@ namespace TC5LocalCoop
                 var next = new CabinetShots[players];
                 try
                 {
-                    for (int i = 0; i < players; i++) next[i] = new CabinetShots(games[i]);
+                    for (int i = 0; i < players; i++) next[i] = new CabinetShots(games[i], ammoOnly);
                 }
                 catch (Exception error)
                 {
@@ -344,6 +352,42 @@ namespace TC5LocalCoop
             worker.Join();
         }
 
+        // HUD ammo and the results counter can report the same rounds on
+        // different polls. Keep each unmatched round until its own deadline.
+        internal sealed class ShotMatcher
+        {
+            private readonly Queue<long> deadlines = new Queue<long>(4);
+            private bool waitingForAmmo;
+            private readonly bool ammoOnly;
+            public ShotMatcher(bool ammoOnly = false) { this.ammoOnly = ammoOnly; }
+
+            public void Reset() { deadlines.Clear(); }
+
+            public bool Shot(bool countShot, bool ammoShot, long now)
+            {
+                // Some weapons report the counter well after the HUD update.
+                // With ammo-only selected, never create a second edge from it.
+                if (ammoOnly) return ammoShot;
+                while (deadlines.Count != 0 && now >= deadlines.Peek()) deadlines.Dequeue();
+                if (!countShot && !ammoShot) return false;
+
+                // Only one source can have unmatched rounds. Pair oldest first,
+                // even when the next round starts on the same poll.
+                if (deadlines.Count != 0 && (waitingForAmmo ? ammoShot : countShot))
+                {
+                    deadlines.Dequeue();
+                    if (waitingForAmmo) ammoShot = false;
+                    else countShot = false;
+                }
+                if (countShot != ammoShot)
+                {
+                    waitingForAmmo = countShot;
+                    deadlines.Enqueue(now + Stopwatch.Frequency * 45 / 1000);
+                }
+                return countShot || ammoShot;
+            }
+        }
+
         private sealed class CabinetShots : IDisposable
         {
             // These offsets refer to the shipping executable checked by the launcher.
@@ -373,22 +417,8 @@ namespace TC5LocalCoop
             private int previousWeapon;
             private bool spentAmmo;
             private bool ammoShot;
-            private int unmatchedSource;
-            private long matchUntil;
-
-            // Both game counters can report the same shot on different polls.
-            // Match only opposite sources. Two successive rounds from one source still count.
-            private bool Shot(bool countShot, long now)
-            {
-                if (now >= matchUntil) unmatchedSource = 0;
-                if (countShot && ammoShot) { unmatchedSource = 0; return true; }
-                int source = countShot ? 1 : ammoShot ? -1 : 0;
-                if (source == 0) return false;
-                if (unmatchedSource == -source) { unmatchedSource = 0; return false; }
-                unmatchedSource = source;
-                matchUntil = now + Stopwatch.Frequency * 45 / 1000;
-                return true;
-            }
+            private readonly ShotMatcher matcher;
+            private int counterEdges;
 
             private long reloadUntil;
             public int Ammo { get; private set; }
@@ -405,12 +435,13 @@ namespace TC5LocalCoop
             {
                 return "rounds=" + drops + " detected=" + shots + " pulses=" + pulses +
                     " sent=" + Sent + " skipped=" + skipped + " reloads=" + reloads +
-                    " longest_ms=" + (maxPulse * 1000 / Stopwatch.Frequency);
+                    " longest_ms=" + (maxPulse * 1000 / Stopwatch.Frequency) + " counter=" + counterEdges;
             }
             public bool Active { get; private set; }
 
-            public CabinetShots(Process game)
+            public CabinetShots(Process game, bool ammoOnly)
             {
+                matcher = new ShotMatcher(ammoOnly);
                 IntPtr image = game.MainModule.BaseAddress;
                 worldAddress = IntPtr.Add(image, WorldRva);
                 engineAddress = IntPtr.Add(image, EngineRva);
@@ -493,12 +524,14 @@ namespace TC5LocalCoop
                 bool hasCount = manager != IntPtr.Zero && Read(IntPtr.Add(manager, ShootingCount), 4);
                 int count = hasCount ? BitConverter.ToInt32(buffer, 0) : 0;
                 bool countShot = hasCount && count >= 0 && manager == previousManager && count - previousCount == 1;
+                if (manager != previousManager && previousManager != IntPtr.Zero) matcher.Reset();
+                if (countShot) counterEdges++;
                 previousManager = hasCount && count >= 0 ? manager : IntPtr.Zero;
                 previousCount = count;
                 // Bound the backlog to one round and discard stale events after
                 // stalls. Preserve both the 30 ms high and 30 ms low intervals.
                 if (pending && now >= expires) { skipped++; pending = false; }
-                if (Shot(countShot, now))
+                if (matcher.Shot(countShot, ammoShot, now))
                 {
                     shots++;
                     if (pending) skipped++;

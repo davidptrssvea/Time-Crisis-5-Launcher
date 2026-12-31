@@ -48,12 +48,12 @@ function Initialize-TC5LocalInput {
     [void][Reflection.Assembly]::LoadFrom((Join-Path $script:TC5Root 'Input\TC5LocalInput.exe'))
 }
 
-function Start-TC5RecoilOutput([int]$Players) {
+function Start-TC5RecoilOutput([int]$Players, [bool]$AmmoOnly = $false) {
     $output = $null
     try {
         Initialize-TC5LocalInput
         $log = Join-Path (Split-Path -Parent $script:TC5LogPath) 'latest-outputs.log'
-        $output = [TC5LocalCoop.RecoilOutput]::StartSession($Players, $log)
+        $output = [TC5LocalCoop.RecoilOutput]::StartSession($Players, $log, $AmmoOnly)
         Write-TC5Log 'Recoil output listening on 127.0.0.1:8000 before game launch.'
         $output.PrepareLaunch()
         return $output
@@ -123,7 +123,7 @@ function Assert-TC5LocalProfiles($Players, [switch]$ForLaunch) {
 }
 
 function Start-TC5InputRouter([IntPtr[]]$Windows, [object[]]$Profiles, [string]$ProfileFile, [string]$ErrorPath,
-                              [bool]$FullscreenFit = $false, [string]$Background = '', [bool]$FullscreenFill = $false) {
+                              [bool]$FullscreenFit = $false, [string]$Background = '', [bool]$FullscreenFill = $false, [bool]$Bezel = $false) {
     $routerPath = Join-Path $script:TC5Root 'Input\TC5LocalInput.exe'
     Remove-TC5GeneratedFile $ErrorPath
     Write-TC5File $ProfileFile ([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $Profiles -Depth 4)))
@@ -132,6 +132,7 @@ function Start-TC5InputRouter([IntPtr[]]$Windows, [object[]]$Profiles, [string]$
     $start.CreateNoWindow = $true
     $start.EnvironmentVariables['TC5_SPLIT_FILL'] = if ($FullscreenFill) { '1' } else { '0' }
     $start.EnvironmentVariables['TC5_SPLIT_FIT'] = if ($FullscreenFit) { '1' } else { '0' }
+    $start.EnvironmentVariables['TC5_BEZEL'] = if ($FullscreenFit -and $Bezel) { '1' } else { '0' }
     $start.EnvironmentVariables.Remove('TC5_SPLIT_BACKGROUND')
     if ($FullscreenFit -and $Background -match '^[A-Za-z]:[\\/].+\.(png|jpe?g|bmp)$' -and [IO.File]::Exists($Background)) {
         $start.EnvironmentVariables['TC5_SPLIT_BACKGROUND'] = $Background
@@ -196,7 +197,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
                 $profile
             }
         } else {
-            $layout = [TC5LocalCoop.Desktop]::GetCabinetBounds(($fit -or $fill))
+            $layout = [TC5LocalCoop.Desktop]::GetCabinetBounds(($fit -or $fill), ($fit -and $Settings.LocalBezel))
         }
         if ($Settings.HideAim) {
             $profiles = foreach ($player in $profiles) {
@@ -218,7 +219,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
         $localRoot = Join-Path $script:TC5Root 'LocalCoop'
         $profileFile = Join-Path $localRoot 'session-input.json'
         $windows = @()
-        if ($Settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput 2 }
+        if ($Settings.RecoilOutput) { $recoil = Start-TC5RecoilOutput 2 $Settings.AmmoOnlyRecoil }
 
         foreach ($side in 1, 2) {
             $bounds = $layout[$side - 1]
@@ -226,7 +227,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             $height = $bounds.Height
             # Keep UE3 and routed shots in the same fixed 16:9 coordinates.
             # Only D3D presentation stretches the image to the monitor.
-            $smallScreen = $width -lt 960
+            $smallScreen = $width -lt 960 -or ($fit -and $Settings.LocalBezel -and $height -lt 720)
             if ($smallScreen -and !$Settings.CoopSafeVideo) {
                 $width = 1280
                 $height = 720
@@ -265,8 +266,10 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
             $start.EnvironmentVariables['OPENSSL_CONF'] = Join-Path $cabinet 'openssl.cnf'
             $start.EnvironmentVariables['__COMPAT_LAYER'] = 'WIN8RTM HIGHDPIAWARE'
             $start.EnvironmentVariables['TC5_LOCAL_COOP'] = '1'
-            $start.EnvironmentVariables['TC5_CRT_AIM'] = if ($scaled -or ($smallScreen -and $fill)) { '1' } else { '0' }
             $stretch = $scaled -or $smallScreen -or $fill -or $separate -or $Settings.CoopSafeVideo
+            # A stretched window can have three different coordinate spaces:
+            # client pixels, UI back buffer and the live shot limits.
+            $start.EnvironmentVariables['TC5_CRT_AIM'] = if ($stretch) { '1' } else { '0' }
             $start.EnvironmentVariables['TC5_SPLIT_FILL'] = if ($stretch) { '1' } else { '0' }
             if ($stretch) { $start.EnvironmentVariables['TC5_FILL_VIEWPORT'] = $render.Resolution }
             if ($separate) {
@@ -294,7 +297,7 @@ function Start-TC5LocalGame($Settings, $LauncherWindow) {
         }
 
         if ($recoil) { Connect-TC5RecoilOutput $recoil ($games.ToArray()) }
-        $router = Start-TC5InputRouter $windows $profiles $profileFile $routerError $fit $Settings.LocalBackground $fill
+        $router = Start-TC5InputRouter $windows $profiles $profileFile $routerError $fit $Settings.LocalBackground $fill $Settings.LocalBezel
 
         $timer = [Diagnostics.Stopwatch]::StartNew()
         while (-not [TC5LocalCoop.Desktop]::CabinetsReady($windows[0], $windows[1])) {

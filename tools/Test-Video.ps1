@@ -12,6 +12,28 @@ try {
     '{"RenderScale":85}' | Set-Content $file -Encoding ASCII
     $s = Get-TC5Settings
     if ($s.RenderHeight -ne 0 -or (Get-TC5SceneScale $s) -ne 85) { throw 'Existing scale lost' }
+    if (!$s.ProtectWide) { throw 'Ultrawide default' }
+    foreach ($case in @(@(3440,1440,2560),@(2560,1080,1920),@(5120,1440,2560),
+                         @(1920,1080,1920),@(1366,768,1366),@(640,480,640))) {
+        $size = Get-TC5FullscreenSize $case[0] $case[1] $true
+        if ($size -ne "$($case[2])x$($case[1])") { throw "Fullscreen $size" }
+        $desktop = Get-TC5FullscreenSize $case[0] $case[1] $false
+        if ($desktop -ne "$($case[0])x$($case[1])") { throw 'Original desktop' }
+    }
+    $s.KeyboardBindings.Credit = 'Five'
+    $s.KeyboardBindings.Start = 'One'
+    $s.KeyboardBindings.LeftPedal = 'A'
+    $s.KeyboardBindings.RightPedal = 'D'
+    try { Assert-TC5Keyboard $s; throw 'Missed conflict' }
+    catch { if ($_.Exception.Message -notmatch 'A, D') { throw } }
+    $s.KeyboardDirections = 'Up','Left','Down','Right'
+    Assert-TC5Keyboard $s
+    Save-TC5Settings $s -Deferred
+    $s = Get-TC5Settings
+    if (($s.KeyboardDirections -join ',') -ne 'Up,Left,Down,Right' -or
+        ($s.KeyboardBindings.Credit,$s.KeyboardBindings.Start,$s.KeyboardBindings.LeftPedal,$s.KeyboardBindings.RightPedal -join ',') -ne 'Five,One,A,D') {
+        throw 'Keyboard preferences'
+    }
     foreach ($percent in 50,60,75,85,100) {
         $s.RenderScale = $percent
         Save-TC5Settings $s -Deferred

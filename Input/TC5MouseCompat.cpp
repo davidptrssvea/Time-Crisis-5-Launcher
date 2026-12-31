@@ -46,9 +46,36 @@ namespace
         fitFrameMessage = RegisterWindowMessageW(L"TimeCrisis5.FitFrame.v1");
     }
 
+    bool Enabled(const wchar_t* key);
+
+    // Owned, non-activating side bars follow the game in the window stack.
+    // Keep them outside the client so cursor, light gun and Sinden coordinates
+    // are measured against the actual 16:9 image.
+    void FitSideBars(HWND window, const RECT& area)
+    {
+        static HWND bars[2]{};
+        RECT frame{};
+        if (!GetWindowRect(window, &frame) || frame.left < area.left || frame.right > area.right) return;
+        const int edges[] = { area.left, frame.left, frame.right, area.right };
+        for (int i = 0; i < 2; ++i) {
+            const int x = edges[2*i], width = edges[2*i+1] - x;
+            if (width <= 0) continue;
+            if (!IsWindow(bars[i]))
+                bars[i] = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, L"STATIC", nullptr,
+                    WS_POPUP | SS_BLACKRECT, 0, 0, 0, 0, window, nullptr, GetModuleHandleW(nullptr), nullptr);
+            if (bars[i]) SetWindowPos(bars[i], nullptr, x, area.top, width, area.bottom - area.top,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        }
+    }
+
     void FitFrame(HWND window)
     {
-        const auto style = GetWindowLongW(window, GWL_STYLE);
+        const bool pillarbox = Enabled(L"TC5_PILLARBOX");
+        auto style = GetWindowLongW(window, GWL_STYLE);
+        if (pillarbox && (style & WS_OVERLAPPEDWINDOW)) {
+            style &= ~WS_OVERLAPPEDWINDOW;
+            SetWindowLongW(window, GWL_STYLE, style);
+        }
         RECT rect{0, 0, outputSize.cx, outputSize.cy};
         if (!AdjustWindowRectEx(&rect, style, FALSE, GetWindowLongW(window, GWL_EXSTYLE))) return;
         const int width = rect.right - rect.left, height = rect.bottom - rect.top;
@@ -58,10 +85,12 @@ namespace
         const int x = area.left + (area.right - area.left - width) / 2;
         const int y = area.top + (area.bottom - area.top - height) / 2;
         RECT client{};
-        if (window == scaledWindow && GetClientRect(window, &client) &&
+        if (!pillarbox && window == scaledWindow && GetClientRect(window, &client) &&
             client.right == outputSize.cx && client.bottom == outputSize.cy) return;
         scaledWindow = window;
-        SetWindowPos(window, nullptr, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+        SetWindowPos(window, nullptr, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS |
+            (pillarbox ? SWP_FRAMECHANGED : 0));
+        if (pillarbox) FitSideBars(window, area);
     }
 
     HMODULE LoadSystemDirect3D()
