@@ -151,7 +151,7 @@ internal sealed class Setup : Form
 
         Caption("02    Game requirements",32,205,605,24,17,Color.White,true);
         Caption("Use the original Windows game files. No separate BIOS is needed.",32,234,615,24,14,muted);
-        Caption("Setup checks the game version and downloads the input helper.",32,260,615,24,14,muted);
+        Caption("Setup verifies the game and builds the input helper from checked source.",32,260,615,24,14,muted);
         Caption("03    Install location",32,310,605,24,17,Color.White,true);
         Caption("The launcher is installed in your game folder. Replaced files are backed up in Backups.",32,336,615,21,14,muted);
         location=Caption("Choose a game folder above.",34,364,612,40,15,bright);
@@ -339,7 +339,7 @@ internal sealed class Setup : Form
         string output = Path.Combine(stage, "BuiltInput");
         var start = new ProcessStartInfo {
             FileName = Path.Combine(shellDirectory, "powershell.exe"),
-            Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script + "\" -Output \"" + output + "\"",
+            Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File \"" + script + "\" -Output \"" + output + "\"",
             WorkingDirectory = stage, CreateNoWindow = true, UseShellExecute = false,
             RedirectStandardOutput = true, RedirectStandardError = true
         };

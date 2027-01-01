@@ -1439,12 +1439,13 @@ public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref i
     $helpButton = $window.FindName('HomeHelp')
     $controlsButton = $window.FindName('HomeControls')
     $actions = @($play, $localButton, $lanButton, $gameButton, $options, $controlsButton, $helpButton, $update, $quit)
-    $check = @{ Worker=$null; Pending=$null }
+    $check = @{ Worker=$null; Pending=$null; Downloading=$false }
     $poll = [Windows.Threading.DispatcherTimer]::new()
     $poll.Interval = [TimeSpan]::FromMilliseconds(150)
     $update.Add_Click({
         if ($check.Worker) { return }
         $check.Status = if ($settingsHost.IsVisible) { $status } else { $homeStatus }
+        $check.Downloading = $false
         $check.Status.Text = 'Checking for updates...'
         $check.Worker = [PowerShell]::Create()
         [void]$check.Worker.AddScript('param($file) . $file; Get-TC5Update').AddArgument((Join-Path $PSScriptRoot 'tc5-update.ps1'))
@@ -1461,22 +1462,38 @@ public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref i
             $result = $check.Worker.EndInvoke($check.Pending)
             if ($check.Worker.HadErrors) { throw $check.Worker.Streams.Error[0] }
             if (!$result.Count) { $check.Status.Text = "v$script:TC5Version is up to date."; return }
-            $download = $result[0]
-            $prompt = "Install v$($download.Version) in this folder? Setup will download and build the input helper, keep saved settings and restart the launcher. Unsaved changes will be lost."
-            if ([Windows.MessageBox]::Show($window,$prompt,'Time Crisis 5 update','YesNo','Question') -eq 'Yes') {
-                $scriptFile = Join-Path $PSScriptRoot 'tc5-update.ps1'
-                $argsLine = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -STA -File "{0}" -WaitFor {1} -Package "{2}" -Digest {3}' -f $scriptFile,$PID,$download.Path,$download.Hash
-                Start-Process -FilePath "$PSHOME\powershell.exe" -WindowStyle Hidden -ArgumentList $argsLine -ErrorAction Stop
-                $download = $null
-                $window.Close()
-            } else { $check.Status.Text = 'Update cancelled.' }
-        } catch { $check.Status.Text = 'Update check failed. Please retry.' }
-        finally {
-            if ($download) { [IO.File]::Delete($download.Path) }
-            $check.Worker.Dispose()
-            $check.Worker = $null
-            $btnPlay.IsEnabled = $btnSave.IsEnabled = $btnCancel.IsEnabled = $settingsUpdate.IsEnabled = $true
-            $play.IsEnabled = $options.IsEnabled = $update.IsEnabled = $true
+            if (!$check.Downloading) {
+                $info = $result[0]
+                $size = '{0:N1}' -f ($info.Size / 1MB)
+                $prompt = "Download and install v$($info.Version) ($size MB) from GitHub? Setup builds the input helper from verified source and restarts the launcher. Saved settings are kept. Unsaved changes will be lost."
+                if ([Windows.MessageBox]::Show($window,$prompt,'Time Crisis 5 update','YesNo','Question','No') -ne 'Yes') {
+                    $check.Status.Text = 'Update cancelled.'
+                    return
+                }
+                $check.Status.Text = 'Downloading and verifying the installer...'
+                $check.Worker.Commands.Clear()
+                [void]$check.Worker.AddScript('param($file,$info) . $file; Receive-TC5Update $info').AddArgument((Join-Path $PSScriptRoot 'tc5-update.ps1')).AddArgument($info)
+                $check.Pending = $check.Worker.BeginInvoke()
+                $check.Downloading = $true
+                $poll.Start()
+                return
+            }
+            $download = Write-TC5Package $result[0]
+            $scriptFile = Join-Path $PSScriptRoot 'tc5-update.ps1'
+            $argsLine = '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -STA -File "{0}" -WaitFor {1} -Package "{2}" -Digest {3}' -f $scriptFile,$PID,$download.Path,$download.Hash
+            Start-Process -FilePath "$PSHOME\powershell.exe" -WindowStyle Hidden -ArgumentList $argsLine -ErrorAction Stop
+            $download = $null
+            $window.Close()
+        } catch {
+            $check.Status.Text = if ($check.Downloading) { 'Update failed. Check the release and try again.' } else { 'Update check failed. Please retry.' }
+        } finally {
+            if (!$poll.IsEnabled) {
+                $check.Worker.Dispose()
+                $check.Worker = $null
+                $btnPlay.IsEnabled = $btnSave.IsEnabled = $btnCancel.IsEnabled = $settingsUpdate.IsEnabled = $true
+                $play.IsEnabled = $options.IsEnabled = $update.IsEnabled = $true
+                if ($download) { [IO.File]::Delete($download.Path) }
+            }
         }
     })
     $window.Add_Closed({

@@ -14,13 +14,15 @@ on:
         default: true
 
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: no-artwork-${{ github.event.release.tag_name || inputs.tag }}
   cancel-in-progress: false
 
 jobs:
   package:
+    outputs:
+      build: ${{ steps.assets.outputs.build }}
     runs-on: windows-latest
     timeout-minutes: 30
     env:
@@ -54,13 +56,12 @@ jobs:
           $hash = (Get-FileHash -LiteralPath (Join-Path $env:OUT $env:STANDARD)).Hash
           if ($standard.digest -ne "sha256:$hash") { throw 'Windows package digest mismatch' }
           "build=true" >> $env:GITHUB_OUTPUT
-          "missing=$($missing -join ',')" >> $env:GITHUB_OUTPUT
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.assets.outputs.build == 'true'
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.assets.outputs.build == 'true'
         with:
           ref: refs/tags/${{ env.TAG }}
@@ -73,21 +74,39 @@ jobs:
         run: |
           python -B .github/no-artwork/edition.py (Join-Path $env:OUT $env:STANDARD) tagged $env:TAG
           if ($LASTEXITCODE) { throw 'No-Artwork verification failed' }
-      - name: Publish missing assets and verify SHA-256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.assets.outputs.build == 'true' && (github.event_name == 'release' || !inputs.verify_only)
+        with:
+          name: no-artwork
+          path: ${{ runner.temp }}/release-out/No-Artwork-Time-Crisis-5-Launcher-Setup.exe
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: needs.package.outputs.build == 'true' && (github.event_name == 'release' || !inputs.verify_only)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: no-artwork
+          path: release-out
+          digest-mismatch: error
+      - name: Publish the missing file and verify SHA-256
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          MISSING: ${{ steps.assets.outputs.missing }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($name in ($env:MISSING -split ',')) {
-            $file = Join-Path $env:OUT $name
-            $hash = (Get-FileHash -LiteralPath $file).Hash
-            gh release upload $env:TAG -R $env:GITHUB_REPOSITORY $file
-            if ($LASTEXITCODE) { throw 'Upload failed' }
-            $info = gh release view $env:TAG -R $env:GITHUB_REPOSITORY --json assets | ConvertFrom-Json
-            $asset = $info.assets | Where-Object name -CEQ $name
-            if ($asset.digest -ne "sha256:$hash") { throw "GitHub digest mismatch for $name" }
-          }
-
+          if ($env:TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?$') { throw 'Unexpected release tag' }
+          $name = 'No-Artwork-Time-Crisis-5-Launcher-Setup.exe'
+          $file = Join-Path release-out $name
+          $hash = (Get-FileHash -LiteralPath $file).Hash
+          gh release upload $env:TAG -R $env:GITHUB_REPOSITORY $file
+          if ($LASTEXITCODE) { throw 'Upload failed' }
+          $info = gh release view $env:TAG -R $env:GITHUB_REPOSITORY --json assets | ConvertFrom-Json
+          $asset = $info.assets | Where-Object name -CEQ $name
+          if ($asset.digest -ne "sha256:$hash") { throw "GitHub digest mismatch for $name" }

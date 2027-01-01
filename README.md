@@ -10,6 +10,13 @@ Microsoft Defender SmartScreen may warn about a new or unsigned build. Download 
 
 For files with a GitHub build attestation, use `gh attestation verify .\YOUR-FILE -R davidptrssvea/Time-Crisis-5-Launcher` and check the reported workflow and revision. Older releases may have checksums only. Neither check is a Windows publisher signature or a guarantee of safety.
 
+## v1.0.34 · Update and installer checks
+
+- **Check for updates** reads GitHub release information first. The prompt shows the download size and asks for confirmation before fetching the installer.
+- The launcher verifies the selected edition, file size and SHA-256. It checks the file again before starting setup and keeps it locked against changes during installation.
+- Setup checks the pinned DemulShooter ZIP and extracts it from the same open file. The launcher, setup and updater use a process-scoped RemoteSigned policy for Windows PowerShell. No permanent policy change is required. Managed systems may still block unsigned scripts.
+- If security software blocks a file, keep it blocked. Share the public release version, filename, SHA-256, product name and detection label. Please keep personal logs and game files private.
+
 ## v1.0.33 · Light gun setup and ultrawide fullscreen
 
 - Choose a Raw Input mouse or light gun in **Aim & Controls** during solo or LAN play. **Pair trigger** can use a separate mouse or keyboard interface. Use **Save & Restart** from pause to apply changes.
@@ -107,7 +114,7 @@ If the game spends a round but the shot counter stays flat, the launcher now sen
 
 ## Updates and controls in v1.0.21
 
-- Choose **Check for updates** on the launcher home screen. It checks GitHub for the latest stable release, downloads a newer installer if available and checks its SHA-256 against the GitHub asset digest. Confirm to install in the current folder and restart. Setup needs internet access to prepare the input helper. With Direct Start enabled, open **Settings.bat** and return to the home screen.
+- Choose **Check for updates** on the launcher home screen. It checks GitHub for the latest stable release. Confirm to download the installer, verify it against the GitHub asset digest, update the current folder and restart. Setup needs internet access to prepare the input helper. With Direct Start enabled, open **Settings.bat** and return to the home screen.
 - **Start (no coin)** is separate from **Credit / Start**. Start defaults to **1** for solo and local P1 and **2** for local P2. If a previous profile already uses the key, check the assigned alternative under **Aim & Controls**. With Free Play off, add credit before starting. Pedals still work.
 - In solo or LAN, select **Raw input device (light gun)** and choose the gun from the list. **Refresh** rescans connected devices. A saved gun must be connected at launch. **Automatic** keeps the existing P1 configuration and falls back to the legacy helper if no Raw Input mouse matches.
 - Leave **Gun calibrated to the game window** off for desktop calibration. Enable it when the gun maps its full absolute range to the playable image. This setting has no effect on relative mice.

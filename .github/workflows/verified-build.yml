@@ -12,10 +12,6 @@ jobs:
   build:
     runs-on: windows-2022
     timeout-minutes: 60
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
     steps:
       - name: Preserve repository bytes for checksum verification
         run: git config --global core.autocrlf false
@@ -25,6 +21,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
+      - name: Test release and download checks
+        shell: powershell
+        run: ./tools/Test-Update.ps1
       - name: Build distributable files
         shell: pwsh
         run: |
@@ -47,14 +46,30 @@ jobs:
             "$hash  $($file.Name)"
           }
           $lines | Set-Content verified/SHA256SUMS.txt -Encoding ascii
-      - name: Attest the files built in this job
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: 'verified/*'
-          create-storage-record: false
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verified-build
           path: verified/*
           if-no-files-found: error
           compression-level: 0
+
+  # This runner only handles completed artifacts. It never builds or runs project code.
+  attest:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-build
+          path: verified
+          digest-mismatch: error
+      - name: Attest the release files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'verified/*'
+          create-storage-record: false

@@ -25,7 +25,7 @@ internal static class Launcher
             string mode = direct ? " -StartMode Play" : settings ? " -StartMode Settings" : "";
             var start = new ProcessStartInfo(powershell)
             {
-                Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -STA -File \"" + script + "\"" + mode,
+                Arguments = "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -STA -File \"" + script + "\"" + mode,
                 WorkingDirectory = root,
                 UseShellExecute = false,
                 CreateNoWindow = true

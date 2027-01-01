@@ -17,16 +17,25 @@ try {
         $protocol = [Net.ServicePointManager]::SecurityProtocol
         try {
             [Net.ServicePointManager]::SecurityProtocol = $protocol -bor [Net.SecurityProtocolType]::Tls12
-            Invoke-WebRequest -UseBasicParsing -Uri 'https://codeload.github.com/argonlefou/DemulShooter/zip/refs/tags/v17.10' -OutFile $SourceZip -TimeoutSec 90
+            Invoke-WebRequest -UseBasicParsing -Uri 'https://codeload.github.com/argonlefou/DemulShooter/zip/refs/tags/v17.10' -MaximumRedirection 0 -OutFile $SourceZip -TimeoutSec 90
         } finally {
             [Net.ServicePointManager]::SecurityProtocol = $protocol
         }
     }
     $archive = (Resolve-Path -LiteralPath $SourceZip).Path
-    if ((Get-FileHash -LiteralPath $archive).Hash -ne '5F8E4D2E02B9EAB7E5169F62DC4E8FF45D9324CAEE2732747EE5FC18EDDFE9BE') {
-        throw 'Use the original GitHub v17.10 source ZIP.'
-    }
-    Expand-Archive -LiteralPath $archive -DestinationPath $stage
+    # Keep one read-only handle from verification through extraction.
+    Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
+    $stream = [IO.File]::Open($archive, 'Open', 'Read', 'Read')
+    try {
+        $digest = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash
+        if ($digest -ne '5F8E4D2E02B9EAB7E5169F62DC4E8FF45D9324CAEE2732747EE5FC18EDDFE9BE') {
+            throw 'Use the original GitHub v17.10 source ZIP.'
+        }
+        $stream.Position = 0
+        $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Read)
+        try { [IO.Compression.ZipFileExtensions]::ExtractToDirectory($zip, $stage) }
+        finally { $zip.Dispose() }
+    } finally { $stream.Dispose() }
     $source = Join-Path $stage 'DemulShooter-17.10'
     $edits = Get-Content -Raw -LiteralPath (Join-Path $root 'input-helper-edits.json') | ConvertFrom-Json
     $utf8 = [Text.UTF8Encoding]::new($false)
