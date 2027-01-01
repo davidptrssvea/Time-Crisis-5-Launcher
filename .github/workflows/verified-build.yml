@@ -34,6 +34,7 @@ jobs:
           & ./Build.ps1 -Output (Resolve-Path build-ci).Path
           python -B .github/no-artwork/edition.py build-ci/Time-Crisis-5-Launcher-Setup.exe . "$env:GITHUB_REF_NAME"
           Copy-Item build-ci/*Time-Crisis-5-Launcher-Setup.exe verified/
+          python -B recomplauncher/package.py build-ci verified
           git archive --format=zip --output=verified/Time-Crisis-5-Launcher-Source.zip HEAD
       - name: Calculate SHA-256 for each output
         shell: pwsh
@@ -46,6 +47,10 @@ jobs:
             "$hash  $($file.Name)"
           }
           $lines | Set-Content verified/SHA256SUMS.txt -Encoding ascii
+          $bundle = @(Get-ChildItem verified -Filter '*RecompLauncher*.zip')
+          if ($bundle.Count -ne 1) { throw 'Expected one RecompLauncher bundle' }
+          $lines | Where-Object { $_.EndsWith("  $($bundle[0].Name)") } |
+            Set-Content ($bundle[0].FullName + '.sha256') -Encoding ascii
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verified-build

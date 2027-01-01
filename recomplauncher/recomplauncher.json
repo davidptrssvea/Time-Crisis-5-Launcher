@@ -1,0 +1,60 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Time Crisis 5",
+  "repo": "davidptrssvea/Time-Crisis-5-Launcher",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Extracted Windows arcade dump containing TC5 and Data",
+      "role": "game",
+      "formats": [
+        {
+          "type": "folder"
+        }
+      ]
+    }
+  ],
+  "prepare": {
+    "program": [
+      "Arcade.exe"
+    ],
+    "args": [
+      "--prepare"
+    ],
+    "env": {
+      "ARCADE_GAME": "{input:game}"
+    },
+    "label": "Prepare Time Crisis 5 from your arcade files",
+    "done": [
+      "{data}/ready.txt",
+      "{data}/Game/TC5/Binaries/Win64/TimeCrisisGame-Win64-Shipping.exe",
+      "{data}/Game/TC5/Binaries/Win64/d3d9.dll",
+      "{data}/Game/Input/TC5LocalInput.exe",
+      "{data}/Game/tc5-menu.ps1",
+      "{data}/Game/Input/DsCore.dll",
+      "{data}/Game/Input/DemulShooterX64.exe"
+    ],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": [
+      "Arcade.exe"
+    ],
+    "args": [
+      "--play"
+    ]
+  },
+  "folders": {
+    "game": [
+      {
+        "path": "{data}/Game"
+      }
+    ]
+  },
+  "saves": [
+    "{data}/Game/tc5-config.json",
+    "{data}/Game/Input/config.ini",
+    "{data}/Game/SV"
+  ]
+}
